@@ -14,7 +14,9 @@ Obsidian 月历插件：月历、周历、日历、年历与时间轴，农历�
   <img src="image/SnowAir_2026-12-04_07-43-24.png" width="320">
   <img src="image/SnowAir_2026-12-04_07-43-38.png" width="320">
 </div>
-![SnowAir_2026-12-04_07-44-08](image/SnowAir_2026-12-04_07-44-08.png)
+
+![](image/SnowAir_2026-12-04_07-44-08.png)
+
 
 ## 功能
 
