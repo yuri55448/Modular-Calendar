@@ -2,7 +2,7 @@
 
 [![Version](https://img.shields.io/github/v/release/yuri55448/Modular-Calendar)](https://github.com/yuri55448/Modular-Calendar/releases)[![Downloads](https://img.shields.io/github/downloads/yuri55448/Modular-Calendar/total)](https://github.com/yuri55448/Modular-Calendar/releases)
 
-[English](README.md) | **繁體中文**
+[English](README.md) | **繁體中文** | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
 
 Obsidian 月曆插件：月曆、週曆、日曆、年歷與時間軸，農曆、節氣、節慶假日、週期筆記、任務與重複事項，全部整合在同一個月曆裡，**每天的格子要顯示什麼由你決定**。
 
