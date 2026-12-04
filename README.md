@@ -14,7 +14,8 @@ An Obsidian calendar plugin: month, week, day and year views plus timelines, wit
   <img src="image/SnowAir_2026-12-04_07-43-24.png" width="320">
   <img src="image/SnowAir_2026-12-04_07-43-38.png" width="320">
 </div>
-![SnowAir_2026-12-04_07-44-08](image/SnowAir_2026-12-04_07-44-08.png)
+
+![](image/SnowAir_2026-12-04_07-44-08.png)
 
 ## Features
 
