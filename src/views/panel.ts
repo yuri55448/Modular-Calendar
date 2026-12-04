@@ -3,12 +3,13 @@ import type { Moment } from "moment";
 import { CalendarSettings, UiState } from "../core/settings";
 import { PERIOD_LABEL } from "../core/types";
 import { TaskEntry, collectByFilter, collectTasks, datesInScope } from "../notes/query";
+import type { RemoteItem } from "../sync/types";
 import { CustomItem, DayEntry, entriesOn, listCustomItems, overdueEntries } from "../notes/custom-items";
 import { remainingDays, taskStatuses } from "../util/deadline";
 import { resolveColor } from "../util/color";
 import { TaskRow, fileDate, filterTaskRows, sortNoteRows, sortTaskRows } from "../util/sorting";
 import { segmented } from "../util/ui";
-
+import { tx } from "../i18n";
 export interface ViewDeps {
   app: App;
   settings: CalendarSettings;
@@ -26,6 +27,11 @@ export interface ViewDeps {
   /** 用 Tasks 外掛的「Create or edit task」面板編輯這個任務 */
   editTask: (t: TaskEntry) => Promise<void>;
   /** 勾選一次自訂事項/任務（完成次數 +1） */
+  /** 連動月曆（Google）：有沒有開啟並綁定、範圍內的項目、開啟編輯、勾選工作 */
+  remoteActive: () => boolean;
+  remoteItems: (r: { from: string; to: string }) => RemoteItem[];
+  openRemote: (item: RemoteItem) => void;
+  toggleRemote: (item: RemoteItem) => Promise<void>;
   toggleCustom: (e: DayEntry) => Promise<void>;
   /** 編輯自訂事項／任務（開啟表單） */
   editCustom: (c: CustomItem) => void;
@@ -37,9 +43,9 @@ export function taskContextMenu(row: HTMLElement, t: TaskEntry, deps: ViewDeps) 
     e.preventDefault();
     e.stopPropagation();
     const menu = new Menu();
-    if (deps.hasTasks) menu.addItem((i) => i.setTitle("編輯任務（Tasks）…").setIcon("pencil").onClick(() => { void deps.editTask(t); }));
-    else menu.addItem((i) => i.setTitle("編輯任務（Tasks）— 需要安裝 Tasks 插件").setIcon("pencil").setDisabled(true));
-    menu.addItem((i) => i.setTitle("開啟筆記").setIcon("file-text").onClick(() => deps.open(t.file, t.line)));
+    if (deps.hasTasks) menu.addItem((i) => i.setTitle(tx("編輯任務（Tasks）…")).setIcon("pencil").onClick(() => { void deps.editTask(t); }));
+    else menu.addItem((i) => i.setTitle(tx("編輯任務（Tasks）— 需要安裝 Tasks 插件")).setIcon("pencil").setDisabled(true));
+    menu.addItem((i) => i.setTitle(tx("開啟筆記")).setIcon("file-text").onClick(() => deps.open(t.file, t.line)));
     menu.showAtMouseEvent(e);
   };
 }
@@ -117,12 +123,12 @@ export async function renderPanel(host: HTMLElement, deps: ViewDeps, selected: M
   const bar = panel.createDiv({ cls: "dcal-panel-bar" });
   const redraw = () => { void renderPanel(host, deps, selected); };
 
-  const scopes: { value: UiState["scope"]; label: string }[] = [{ value: "day", label: "當日" }, { value: "week", label: "本週" }, { value: "month", label: "本月" }];
-  if (deps.inMain) scopes.push({ value: "year", label: "本年" });
+  const scopes: { value: UiState["scope"]; label: string }[] = [{ value: "day", label: tx("當日") }, { value: "week", label: tx("本週") }, { value: "month", label: tx("本月") }];
+  if (deps.inMain) scopes.push({ value: "year", label: tx("本年") });
   segmented<UiState["scope"]>(bar, scopes, scope, (v) => { ui.scope = v; void deps.save(); redraw(); });
   segmented<UiState["content"]>(
     bar,
-    [{ value: "notes", label: "日記" }, { value: "extra", label: "筆記" }, { value: "tasks", label: "任務" }],
+    [{ value: "notes", label: tx("日記§tab") }, { value: "extra", label: tx("筆記") }, { value: "tasks", label: tx("任務") }, ...(deps.remoteActive() ? [{ value: "events" as const, label: tx("行程") }] : [])],
     ui.content,
     (v) => { ui.content = v; void deps.save(); redraw(); }
   );
@@ -130,14 +136,14 @@ export async function renderPanel(host: HTMLElement, deps: ViewDeps, selected: M
   if (ui.content === "tasks") {
     // 篩選與排序列放在「新增任務」輸入框上面：文字篩選＋來源＋排序
     const fbar = panel.createDiv({ cls: "dcal-task-tools" });
-    const ftext = fbar.createEl("input", { cls: "dcal-task-filter", type: "text", attr: { placeholder: "篩選：任務名稱、日期、檔名（例如 2026-10-17、Tasks）…" } }) as HTMLInputElement;
+    const ftext = fbar.createEl("input", { cls: "dcal-task-filter", type: "text", attr: { placeholder: tx("篩選：任務名稱、日期、檔名（例如 2026-10-17、Tasks）…") } }) as HTMLInputElement;
     ftext.value = ui.taskFilter;
-    const fsrc = fbar.createEl("select", { attr: { title: "來源" } }) as HTMLSelectElement;
-    for (const [v, l] of [["all", "全部任務"], ["normal", "一般任務"], ["custom", "自訂事項/任務"]]) fsrc.createEl("option", { text: l, attr: { value: v } });
+    const fsrc = fbar.createEl("select", { attr: { title: tx("來源") } }) as HTMLSelectElement;
+    for (const [v, l] of [["all", tx("全部任務")], ["normal", tx("一般任務")], ["custom", tx("自訂事項/任務")]]) fsrc.createEl("option", { text: l, attr: { value: v } });
     fsrc.value = ui.taskSource;
-    const fsort = fbar.createEl("select", { attr: { title: "排序" } }) as HTMLSelectElement;
-    for (const [v, l] of [["none", "排序：預設"], ["nameAsc", "名稱 A 到 Z"], ["nameDesc", "名稱 Z 到 A"], ["dateAsc", "時間 小到大"], ["dateDesc", "時間 大到小"],
-      ["remainAsc", "剩餘時間 小到大"], ["remainDesc", "剩餘時間 大到小"], ["nameTimeAsc", "名稱時間 A 到 Z"], ["nameTimeDesc", "名稱時間 Z 到 A"]]) fsort.createEl("option", { text: l, attr: { value: v } });
+    const fsort = fbar.createEl("select", { attr: { title: tx("排序") } }) as HTMLSelectElement;
+    for (const [v, l] of [["none", tx("排序：預設")], ["nameAsc", tx("名稱 A 到 Z")], ["nameDesc", tx("名稱 Z 到 A")], ["dateAsc", tx("時間 小到大")], ["dateDesc", tx("時間 大到小")],
+      ["remainAsc", tx("剩餘時間 小到大")], ["remainDesc", tx("剩餘時間 大到小")], ["nameTimeAsc", tx("名稱時間 A 到 Z")], ["nameTimeDesc", tx("名稱時間 Z 到 A")]]) fsort.createEl("option", { text: l, attr: { value: v } });
     fsort.value = ui.taskSort;
     fsrc.onchange = () => { ui.taskSource = fsrc.value as UiState["taskSource"]; void deps.save(); redraw(); };
     fsort.onchange = () => { ui.taskSort = fsort.value as UiState["taskSort"]; void deps.save(); redraw(); };
@@ -146,7 +152,7 @@ export async function renderPanel(host: HTMLElement, deps: ViewDeps, selected: M
     const wrap = panel.createDiv({ cls: "dcal-addtask-row" });
     addTaskInput(
       wrap,
-      `＋ 新增任務到 ${selected.format("M/D")} 的${s.taskAdd.target === "taskDiary" ? "事項/任務日記" : "日記"}（Enter 送出）`,
+      tx("＋ 新增任務到 {0} 的{1}（Enter 送出）", selected.format("M/D"), s.taskAdd.target === "taskDiary" ? tx("事項/任務日記") : tx("日記")),
       async (v, heading) => { await deps.addTask(selected, v, heading); deps.rerender(); },
       undefined,
       s.taskAdd.headings
@@ -154,16 +160,34 @@ export async function renderPanel(host: HTMLElement, deps: ViewDeps, selected: M
   }
 
   const list = panel.createDiv({ cls: "dcal-panel-list" });
-  const entries = collectByFilter(app, s, selected, scope, ui.content);
+  const entries = ui.content === "events" ? [] : collectByFilter(app, s, selected, scope, ui.content);
+  const scopeDays = datesInScope(s, selected, scope);
+  const range = { from: scopeDays[0].format("YYYY-MM-DD"), to: scopeDays[scopeDays.length - 1].format("YYYY-MM-DD") };
+
+  // 行程：連動月曆（Google）的活動與生日，範圍內依日期與時間排列
+  if (ui.content === "events") {
+    const evs = deps.remoteItems(range).filter((i) => i.kind !== "task").sort((a, b) => a.date.localeCompare(b.date) || Number(!a.allDay) - Number(!b.allDay) || a.startTime.localeCompare(b.startTime));
+    if (!evs.length) list.createDiv({ cls: "dcal-empty", text: tx("這段期間沒有 Google 活動或生日") });
+    for (const g of evs) {
+      const row = list.createDiv({ cls: "dcal-item dcal-item-remote" });
+      row.createSpan({ cls: "dcal-item-tag", text: moment(g.date, "YYYY-MM-DD").format("M/D") });
+      const dot = row.createSpan({ cls: "dcal-gdot", text: "●" });
+      if (g.color) dot.style.color = g.color;
+      row.createSpan({ cls: "dcal-item-title", text: `${g.kind === "birthday" ? "🎂 " : g.startTime ? `${g.startTime} ` : ""}${g.title}` });
+      if (g.location) row.createSpan({ cls: "dcal-item-tag", text: g.location });
+      row.onclick = () => deps.openRemote(g);
+    }
+    return;
+  }
 
   if (ui.content === "notes" || ui.content === "extra") {
     const sortBar = panel.querySelector(".dcal-panel-bar") as HTMLElement;
-    const sel = sortBar.createEl("select", { cls: "dcal-panel-sort", attr: { title: "排序" } }) as HTMLSelectElement;
-    for (const [v, l] of [["none", "排序：預設"], ["nameAsc", "名稱 A 到 Z"], ["nameDesc", "名稱 Z 到 A"], ["dateAsc", "時間 小到大"], ["dateDesc", "時間 大到小"]]) sel.createEl("option", { text: l, attr: { value: v } });
+    const sel = sortBar.createEl("select", { cls: "dcal-panel-sort", attr: { title: tx("排序") } }) as HTMLSelectElement;
+    for (const [v, l] of [["none", tx("排序：預設")], ["nameAsc", tx("名稱 A 到 Z")], ["nameDesc", tx("名稱 Z 到 A")], ["dateAsc", tx("時間 小到大")], ["dateDesc", tx("時間 大到小")]]) sel.createEl("option", { text: l, attr: { value: v } });
     sel.value = ui.notesSort;
     sel.onchange = () => { ui.notesSort = sel.value as UiState["notesSort"]; void deps.save(); redraw(); };
     const sorted = sortNoteRows(entries.map((e) => ({ e, name: e.file.basename, date: fileDate(e.file.basename, e.date.format("YYYY-MM-DD")) })), ui.notesSort).map((x) => x.e);
-    if (!entries.length) list.createDiv({ cls: "dcal-empty", text: ui.content === "notes" ? "這段期間還沒有日記" : "這段期間沒有讀到額外來源的筆記（請到設定的「額外來源」確認路徑與日期屬性）" });
+    if (!entries.length) list.createDiv({ cls: "dcal-empty", text: ui.content === "notes" ? tx("這段期間還沒有日記") : tx("這段期間沒有讀到額外來源的筆記（請到設定的「額外來源」確認路徑與日期屬性）") });
     for (const e of sorted) {
       const row = list.createDiv({ cls: "dcal-item" });
       row.createSpan({ cls: "dcal-item-tag", text: e.kind === "daily" ? e.date.format("M/D") : PERIOD_LABEL[e.kind] });
@@ -186,22 +210,32 @@ export async function renderPanel(host: HTMLElement, deps: ViewDeps, selected: M
   const now = moment();
   const daysLeft = (text: string) => remainingDays(text, s.taskDeadline.formats, { y: now.year(), m: now.month() + 1, d: now.date() });
   const label = (e: DayEntry) => (e.time ? `${e.time} ${e.name}` : e.name);
-  type Row = TaskRow & { kind: "task"; t: TaskEntry } | TaskRow & { kind: "custom"; c: DayEntry };
+  type Row = TaskRow & { kind: "task"; t: TaskEntry } | TaskRow & { kind: "custom"; c: DayEntry } | TaskRow & { kind: "gtask"; g: RemoteItem };
+  const gtasks = deps.remoteActive() ? deps.remoteItems(range).filter((i) => i.kind === "task") : [];
   const rows: Row[] = [
     ...tasks.map((t): Row => ({ kind: "task", t, text: t.text, fileName: t.file.basename, filePath: t.file.path, date: fileDate(t.file.basename, t.date.format("YYYY-MM-DD")), custom: false, days: daysLeft(t.text) })),
+    ...gtasks.map((g): Row => ({ kind: "gtask", g, text: g.title, fileName: "Google", filePath: `Google/${g.calendarId}`, date: g.date, custom: false, days: moment(g.date, "YYYY-MM-DD").diff(moment().startOf("day"), "days") })),
     ...customRows.map((c): Row => ({ kind: "custom", c, text: label(c), fileName: c.item.file.basename, filePath: c.item.file.path, date: c.dateISO, custom: true, days: null })),
   ];
-  const isDone = (r: Row) => (r.kind === "task" ? r.t.done : r.c.done >= r.c.need);
+  const isDone = (r: Row) => (r.kind === "task" ? r.t.done : r.kind === "gtask" ? r.g.done : r.c.done >= r.c.need);
   // 沒指定排序時：沒完成的在前面（跟原本一樣）
   const base = ui.taskSort === "none" ? [...rows].sort((a, b) => Number(isDone(a)) - Number(isDone(b))) : rows;
   const shownRows = sortTaskRows(filterTaskRows(base, ui.taskFilter, ui.taskSource), ui.taskSort);
-  if (!shownRows.length) list.createDiv({ cls: "dcal-empty", text: rows.length ? "沒有符合篩選條件的任務" : "這段期間沒有任務" });
+  if (!shownRows.length) list.createDiv({ cls: "dcal-empty", text: rows.length ? tx("沒有符合篩選條件的任務") : tx("這段期間沒有任務") });
   for (const r of shownRows) {
-    if (r.kind === "task") {
+    if (r.kind === "gtask") {
+      const g = r.g;
+      const row = list.createDiv({ cls: g.done ? "dcal-item dcal-item-remote is-done" : "dcal-item dcal-item-remote" });
+      const check = row.createSpan({ cls: "dcal-check", text: g.done ? "☑" : "☐" });
+      check.onclick = (ev) => { ev.stopPropagation(); void deps.toggleRemote(g).then(redraw); };
+      row.createSpan({ cls: "dcal-item-title", text: g.title });
+      row.createSpan({ cls: "dcal-item-tag", text: tx("Google 工作 {0}", moment(g.date, "YYYY-MM-DD").format("M/D")) });
+      row.onclick = () => deps.openRemote(g);
+    } else if (r.kind === "task") {
       const t = r.t;
       const row = list.createDiv({ cls: "dcal-item" });
       const check = row.createSpan();
-      row.createSpan({ cls: "dcal-item-title", text: t.text.replace(/%%.*?%%/g, "").trim() || "(空白任務)" });
+      row.createSpan({ cls: "dcal-item-title", text: t.text.replace(/%%.*?%%/g, "").trim() || tx("(空白任務)") });
       renderDeadline(row, t.text, t.done, s);
       row.createSpan({ cls: "dcal-item-tag", text: t.file.basename });
       bindTaskCheck(check, row, t, () => deps.toggleTask(t));
@@ -214,13 +248,13 @@ export async function renderPanel(host: HTMLElement, deps: ViewDeps, selected: M
       const check = row.createSpan({ cls: "dcal-check", text: done ? "☑" : "☐" });
       check.onclick = (ev) => { ev.stopPropagation(); void deps.toggleCustom(c).then(redraw); };
       row.createSpan({ cls: "dcal-item-title", text: c.need > 1 ? `${label(c)} (${c.done}/${c.need})` : label(c) });
-      row.createSpan({ cls: "dcal-item-tag", text: c.dateISO < todayM.format("YYYY-MM-DD") ? `補做 ${moment(c.dateISO).format("M/D")}` : `自訂事項/任務 ${moment(c.dateISO).format("M/D")}` });
+      row.createSpan({ cls: "dcal-item-tag", text: c.dateISO < todayM.format("YYYY-MM-DD") ? tx("補做 {0}", moment(c.dateISO).format("M/D")) : tx("自訂事項/任務 {0}", moment(c.dateISO).format("M/D")) });
       row.onclick = () => deps.open(c.item.file);
       row.oncontextmenu = (e: MouseEvent) => {
         e.preventDefault(); e.stopPropagation();
         const menu = new Menu();
-        menu.addItem((i) => i.setTitle("編輯自訂事項/任務…").setIcon("pencil").onClick(() => deps.editCustom(c.item)));
-        menu.addItem((i) => i.setTitle("開啟筆記").setIcon("file-text").onClick(() => deps.open(c.item.file)));
+        menu.addItem((i) => i.setTitle(tx("編輯自訂事項/任務…")).setIcon("pencil").onClick(() => deps.editCustom(c.item)));
+        menu.addItem((i) => i.setTitle(tx("開啟筆記")).setIcon("file-text").onClick(() => deps.open(c.item.file)));
         menu.showAtMouseEvent(e);
       };
     }

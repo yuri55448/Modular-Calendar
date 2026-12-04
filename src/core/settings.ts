@@ -1,5 +1,6 @@
+import type { GoogleCache, MirrorEntry } from "../sync/types";
 import { FixedSlot, PERIOD_KINDS, PeriodKind } from "./types";
-
+import { lazyConst, tx } from "../i18n";
 export interface PeriodicCfg {
   /** 根資料夾，例如 Daily */
   folder: string;
@@ -13,26 +14,26 @@ export interface PeriodicCfg {
 
 export interface SeasonDef { name: string; start: number; end: number; }
 
-export const SEASON_PRESETS: Record<string, { label: string; seasons: SeasonDef[] }> = {
+export const SEASON_PRESETS: Record<string, { label: string; seasons: SeasonDef[] }> = lazyConst(() => ({
   standard: {
-    label: "北半球四季（3–5 春、6–8 夏、9–11 秋、12–2 冬）",
+    label: tx("北半球四季（3–5 春、6–8 夏、9–11 秋、12–2 冬）"),
     seasons: [
       { name: "春季", start: 3, end: 5 }, { name: "夏季", start: 6, end: 8 },
       { name: "秋季", start: 9, end: 11 }, { name: "冬季", start: 12, end: 2 },
     ],
   },
   southern: {
-    label: "南半球四季（9–11 春、12–2 夏、3–5 秋、6–8 冬）",
+    label: tx("南半球四季（9–11 春、12–2 夏、3–5 秋、6–8 冬）"),
     seasons: [
       { name: "春季", start: 9, end: 11 }, { name: "夏季", start: 12, end: 2 },
       { name: "秋季", start: 3, end: 5 }, { name: "冬季", start: 6, end: 8 },
     ],
   },
   tropical: {
-    label: "熱帶兩季（11–4 乾季、5–10 雨季，範例）",
+    label: tx("熱帶兩季（11–4 乾季、5–10 雨季，範例）"),
     seasons: [{ name: "乾季", start: 11, end: 4 }, { name: "雨季", start: 5, end: 10 }],
   },
-};
+}));
 
 /** 三種檢視（月曆／週曆／日曆）各自的格子高度 */
 export interface Heights { month: number; week: number; day: number; }
@@ -53,13 +54,48 @@ export function setCellHeight(s: CalendarSettings, place: HeightPlace, view: Hei
 /** 經過了多少年／月／日 */
 export interface Elapsed { y: number; m: number; d: number; }
 
+/** 連動月曆（Google）：預設關閉；帳號憑證由使用者自己申請，授權後的存取權杖只存在這台電腦的 localStorage，不放進會同步的設定檔 */
+export interface GoogleSettings {
+  enabled: boolean;
+  clientId: string;
+  clientSecret: string;
+  /** 要連動哪些服務（會決定授權時要求的權限；改了要重新授權） */
+  services: { calendar: boolean; tasks: boolean };
+  /** 要讀取的日曆編號（空＝只讀主要日曆）與工作清單編號（空＝全部） */
+  calendars: string[];
+  taskLists: string[];
+  /** 月曆裡要顯示哪些 */
+  show: { events: boolean; tasks: boolean; birthdays: boolean };
+  /** 同步範圍：今天往前、往後幾天 */
+  windowDays: { before: number; after: number };
+  /** 自動同步間隔（分鐘），0＝只手動 */
+  intervalMin: number;
+  /** 保存成筆記與雙向同步 */
+  mirror: {
+    enabled: boolean;
+    folders: { event: string; task: string; birthday: string };
+    sub: "none" | "year" | "yearMonth";
+    /** 檔名格式：{{title}}、{{date}}、{{date:格式}}、{{kind}} */
+    nameFormat: string;
+    twoWay: boolean;
+    /** 兩邊都改過時：newer＝較新的為準；google＝以 Google 為準；note＝以筆記為準 */
+    conflict: "newer" | "google" | "note";
+  };
+  /** 新增時的預設值 */
+  defaults: { calendarId: string; taskListId: string; reminderMin: number | null };
+  lastSync: string;
+}
+export interface LinkedSettings { google: GoogleSettings; }
+
 /** notes = 日記（既有日／週／月記等）；extra = 筆記（額外來源讀到的 .md）；tasks = 任務 */
 export type ContentFilter = "notes" | "extra" | "tasks";
+/** 下方清單的分頁：多一個「行程」（連動月曆的活動與生日） */
+export type PanelContent = ContentFilter | "events";
 export interface UiState {
   /** day 日曆（單日）｜week 週曆｜month 月曆｜year 年歷｜timeline 月時間軸｜yearTimeline 年時間軸（年歷與年時間軸只有在新分頁開啟的月曆才會出現） */
   mode: "day" | "week" | "month" | "year" | "timeline" | "yearTimeline";
   scope: "day" | "week" | "month" | "year";
-  content: ContentFilter;
+  content: PanelContent;
   /** 下方「日記／筆記」清單的排序：名稱或檔名裡的日期（YYYY-MM-DD），小到大／大到小 */
   notesSort: "none" | "nameAsc" | "nameDesc" | "dateAsc" | "dateDesc";
   /** 下方「任務」清單的排序（剩餘時間＝離到期日還有幾天；名稱時間＝去掉開頭日期後的文字，相同的排在一起） */
@@ -96,18 +132,18 @@ export interface MarkCfg {
 
 // ── 字體與大小 ──
 export type Block = "title" | "info" | "weekday" | "weeknum" | "solar" | "lunar" | "tag" | "note" | "badge" | "panel";
-export const BLOCKS: { id: Block; label: string; base: string }[] = [
-  { id: "title", label: "年月日標題（含星期幾）", base: "calc(var(--font-ui-medium) * 1.15)" },
-  { id: "info", label: "季節／季度／農曆年月日", base: "var(--font-ui-small)" },
-  { id: "weekday", label: "星期表頭與「週」", base: "var(--font-ui-small)" },
-  { id: "weeknum", label: "週數與週統計", base: "var(--font-ui-small)" },
-  { id: "solar", label: "月曆裡的公曆數字", base: "var(--font-ui-medium)" },
-  { id: "lunar", label: "農曆日期", base: "var(--font-ui-small)" },
-  { id: "tag", label: "節慶／節氣／假日文字", base: "var(--font-ui-smaller)" },
-  { id: "note", label: "YAML 自訂文字", base: "var(--font-ui-smaller)" },
-  { id: "badge", label: "休／班徽章", base: "10px" },
-  { id: "panel", label: "下方清單與時間軸", base: "var(--font-ui-small)" },
-];
+export const BLOCKS: { id: Block; label: string; base: string }[] = lazyConst(() => ([
+  { id: "title", label: tx("年月日標題（含星期幾）"), base: "calc(var(--font-ui-medium) * 1.15)" },
+  { id: "info", label: tx("季節／季度／農曆年月日"), base: "var(--font-ui-small)" },
+  { id: "weekday", label: tx("星期表頭與「週」"), base: "var(--font-ui-small)" },
+  { id: "weeknum", label: tx("週數與週統計"), base: "var(--font-ui-small)" },
+  { id: "solar", label: tx("月曆裡的公曆數字"), base: "var(--font-ui-medium)" },
+  { id: "lunar", label: tx("農曆日期"), base: "var(--font-ui-small)" },
+  { id: "tag", label: tx("節慶／節氣／假日文字"), base: "var(--font-ui-smaller)" },
+  { id: "note", label: tx("YAML 自訂文字"), base: "var(--font-ui-smaller)" },
+  { id: "badge", label: tx("休／班徽章"), base: "10px" },
+  { id: "panel", label: tx("下方清單與時間軸"), base: "var(--font-ui-small)" },
+]));
 export type SizeMode = "default" | "compact" | "custom";
 export interface BlockFont {
   /** "global" 跟隨全域｜"theme" 跟隨 Obsidian｜"sys" 系統字型（fonts.systemName）｜"imp:<id>" 已導入字體 */
@@ -119,6 +155,25 @@ export interface ImportedFont { id: string; name: string; file: string; }
 
 // ── 節慶 ──
 export interface HolidayEntry { date: string; name: string; isRest: boolean; isMakeupWork: boolean; }
+
+/** 週曆樣式：h＝橫向（一天一欄）、v＝縱向（一天一列）；數字＝一次顯示幾天 */
+export type WeekLayout = "h7" | "h5" | "h3" | "v7" | "v5" | "v3";
+export const WEEK_LAYOUTS: WeekLayout[] = ["h7", "h5", "h3", "v7", "v5", "v3"];
+export const WEEK_LAYOUT_LABEL: Record<WeekLayout, string> = lazyConst(() => ({
+  h7: tx("橫向 7"), h5: tx("橫向 5"), h3: tx("橫向 3"), v7: tx("縱向 7"), v5: tx("縱向 5"), v3: tx("縱向 3"),
+}));
+export const weekLayoutDays = (l: WeekLayout) => Number(l.slice(1));
+export const weekLayoutVertical = (l: WeekLayout) => l[0] === "v";
+export interface WeekViewSettings {
+  /** week＝顯示選取日所在的那一週（含週數）；today＝最左邊是今天，往後共七天（只影響 7 天的樣式） */
+  display: "week" | "today";
+  /** 目前的週曆樣式 */
+  layout: WeekLayout;
+  /** 週曆按鈕是否變成循環按鈕：在週曆時再點一次週曆就換下一個樣式（預設關閉） */
+  cycle: boolean;
+  /** 循環時要輪流的樣式 */
+  cycleLayouts: WeekLayout[];
+}
 
 export interface CalendarSettings {
   /** 0=週日 … 6=週六 */
@@ -146,6 +201,18 @@ export interface CalendarSettings {
   holidayNameWrap: boolean;
   /** 標題第二列是否顯示季節／第幾季度（預設關閉） */
   showSeasonQuarter: boolean;
+  /** 設定頁「顯示全部功能」：關閉（預設）時，目前語言用不到而且沒開的功能（例如英文介面的農曆）在設定頁收起來 */
+  showAllFeatures: boolean;
+  /** 「根據語言初始國家設定」目前採用的語言（zh-TW／zh-CN／ja／other）；空字串＝跟隨 Obsidian 介面語言 */
+  langGroup: string;
+  /** 國家／地區（月曆畫面的語言與格式、農曆、假日由它決定）：auto＝依 Obsidian 的語言判斷；國碼；none＝不指定 */
+  region: string;
+  /** 外掛介面語言：auto＝跟隨 Obsidian；zh-TW／zh-CN／ja／en；pack:名稱＝導入的語言 */
+  uiLang: string;
+  /** 導入的語言（名稱 → 翻譯表；鍵是繁體中文原文，沒有的句子用英文） */
+  uiPacks: Record<string, Record<string, string>>;
+  /** 導出／導入語言檔的路徑（vault 內相對路徑，或桌面版的完整路徑） */
+  uiLangPath: string;
   /** 星期表頭的顯示風格 */
   weekdayStyle: "zh" | "en3" | "en2" | "en1" | "ja";
 
@@ -200,7 +267,7 @@ export interface CalendarSettings {
     /** 完成記錄：key＝「編號|日期|時刻」→ 已完成次數 */
     done: Record<string, number>;
   };
-  /** 月曆每天格子裡顯示的內容（「月曆內容」按鈕） */
+  /** 月曆每天格子裡顯示的內容（「月曆/內容顯示設定」按鈕） */
   dayItems: {
     show: { notes: boolean; tasks: boolean; items: boolean };
     /** 最多顯示幾筆，超過顯示「還有 N 筆記錄」；0＝依格子大小自動 */
@@ -288,11 +355,13 @@ export interface CalendarSettings {
   /** 下方清單一次顯示幾列，超過就捲動；0＝自動根據底下欄框（視窗剩餘高度）調整 */
   panelRows: number;
   /** 週曆：week＝顯示選取日所在的那一週（含週數）；today＝最左邊是今天，往後共七天 */
-  weekView: { display: "week" | "today" };
+  weekView: WeekViewSettings;
   /** 月曆／週曆／日曆每格的高度（px）：側邊欄與新分頁各自獨立，三種檢視也各自獨立 */
   heights: { side: Heights; main: Heights };
+  /** 連動月曆（Google…）；預設全部關閉 */
+  linked: LinkedSettings;
   ui: UiState;
-  cache: { holiday: Record<string, HolidayEntry[]>; holidayMeta?: Record<string, number> };
+  cache: { holiday: Record<string, HolidayEntry[]>; holidayMeta?: Record<string, number>; google?: GoogleCache; mirror?: Record<string, MirrorEntry> };
 
   /** 每個日期格與週數欄之間的網格線 */
   gridLines: { enabled: boolean; color: string; width: number };
@@ -327,6 +396,12 @@ export const DEFAULT_SETTINGS: CalendarSettings = {
   openIn: "tab",
   holidayNameWrap: true,
   showSeasonQuarter: false,
+  showAllFeatures: false,
+  langGroup: "",
+  region: "auto",
+  uiLang: "auto",
+  uiPacks: {},
+  uiLangPath: "modular-calendar-lang/strings.json",
   weekdayStyle: "zh",
   disabledModules: [],
   knownModules: [],
@@ -340,7 +415,7 @@ export const DEFAULT_SETTINGS: CalendarSettings = {
     bottom: [],
   },
   // 新安裝：每個項目各自一列；可以在設定的「顯示順序」把某個項目拖到另一個項目後面，讓同一列同時顯示多個
-  infoRows: [["lunar-day"], ["festival"], ["solar-term"], ["holiday-name"], ["day-items"], ["note-dot"], ["task-dot"]],
+  infoRows: [["lunar-day"], ["festival"], ["solar-term"], ["rokuyo"], ["holiday-name"], ["day-items"], ["note-dot"], ["task-dot"]],
   periodic: {
     daily: { folder: "Daily", subfolder: "", format: "YYYY-MM-DD", template: "" },
     weekly: { folder: "Weekly", subfolder: "", format: "{{weekYear}}-[W]{{week}}", template: "" },
@@ -386,8 +461,25 @@ export const DEFAULT_SETTINGS: CalendarSettings = {
   fonts: { imported: [], global: "theme", systemName: "", blocks: blocks() },
   panelEnabled: true,
   panelRows: 5,
-  weekView: { display: "week" },
+  weekView: { display: "week", layout: "h7", cycle: false, cycleLayouts: [...WEEK_LAYOUTS] },
   heights: { side: { month: 84, week: 150, day: 320 }, main: { month: 84, week: 150, day: 320 } },
+  linked: {
+    google: {
+      enabled: false, clientId: "", clientSecret: "",
+      services: { calendar: true, tasks: true },
+      calendars: [], taskLists: [],
+      show: { events: true, tasks: true, birthdays: true },
+      windowDays: { before: 31, after: 92 },
+      intervalMin: 15,
+      mirror: {
+        enabled: false,
+        folders: { event: "Google/活動", task: "Google/工作", birthday: "Google/生日" },
+        sub: "yearMonth", nameFormat: "{{date}} {{title}}", twoWay: false, conflict: "newer",
+      },
+      defaults: { calendarId: "", taskListId: "", reminderMin: null },
+      lastSync: "",
+    },
+  },
   ui: { mode: "month", scope: "day", content: "notes", notesSort: "none", taskSort: "none", taskFilter: "", taskSource: "all", timelineTaskSort: "none", timelineFilter: "all" },
   cache: { holiday: {} },
   gridLines: { enabled: false, color: "", width: 1 },

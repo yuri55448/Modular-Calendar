@@ -7,7 +7,7 @@ import { quarterInfo, weekInfo } from "../util/calendar";
 import { renderFormat, sanitizeName } from "../util/format";
 import { pathFormat } from "./keys";
 import { noteIndex } from "./index";
-
+import { tx, sx } from "../i18n";
 export type { CreateOpts };
 
 /** 該期間的第一天 */
@@ -110,14 +110,14 @@ async function runTemplater(app: App, file: TFile, content: string) {
   if (!content.includes("<%")) return;
   const t = (app as any).plugins?.plugins?.["templater-obsidian"]?.templater;
   if (!t?.overwrite_file_commands) {
-    new Notice("模板含有 Templater 語法，但找不到 Templater 外掛，已原樣寫入");
+    new Notice(sx("模板含有 Templater 語法，但找不到 Templater 外掛，已原樣寫入"));
     return;
   }
   try {
     await t.overwrite_file_commands(file);
   } catch (e) {
     console.warn("[dcal] Templater failed", e);
-    new Notice("Templater 處理失敗：" + (e as Error).message);
+    new Notice(sx("Templater 處理失敗：") + (e as Error).message);
   }
 }
 

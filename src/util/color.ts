@@ -1,3 +1,4 @@
+import { tx } from "../i18n";
 /** 中文顏色名稱 → CSS 可用色值（英文名稱如 red/blue 本身就是合法 CSS，不需轉換） */
 const ZH_COLOR: Record<string, string> = {
   "紅": "red", "紅色": "red", "橙": "orange", "橙色": "orange", "黃": "gold", "黃色": "gold",
@@ -20,8 +21,8 @@ const KNOWN_KEYWORDS = new Set([
 ]);
 
 /** 顏色說明文字：統一放在每個顏色欄位左側（描述）裡的提示 */
-export const COLOR_HINT =
-  "可輸入中文色名（例：紅色＝紅色）、英文名稱（例：red＝紅色），也可以使用 RGB 顏色值 rgb(255, 255, 255) 或是 HEX 十六進位色碼 #FFFFFF";
+export const colorHint = () =>
+  tx("可輸入中文色名（例：紅色＝紅色）、英文名稱（例：red＝紅色），也可以使用 RGB 顏色值 rgb(255, 255, 255) 或是 HEX 十六進位色碼 #FFFFFF");
 
 /**
  * 把顏色與透明度（0–100）合成一個可直接用在 background 的 CSS 值。
@@ -47,5 +48,5 @@ export function resolveColor(input: string | undefined | null): { value: string;
   if (KNOWN_KEYWORDS.has(bare)) return { value: bare, error: null };
   // 不在已知表內：只要是純英文字母，仍當作可能合法的 CSS 顏色關鍵字（CSS 內建顏色關鍵字有 140+ 個，不逐一列舉）
   if (/^[a-z]+$/i.test(raw)) return { value: raw.toLowerCase(), error: null };
-  return { value: "", error: `無法辨識的顏色「${raw}」，可用中文色名（如 紅色）、英文名稱（如 red）、RGB(255,255,255) 或 #HEX` };
+  return { value: "", error: tx("無法辨識的顏色「{0}」，可用中文色名（如 紅色）、英文名稱（如 red）、RGB(255,255,255) 或 #HEX", raw) };
 }

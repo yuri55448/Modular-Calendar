@@ -1,5 +1,5 @@
 import type { Moment } from "moment";
-
+import { lazyConst, tx } from "../i18n";
 /**
  * 檔名／資料夾格式：以 Moment 語法為基礎，並加上
  *   [文字] 或 "文字"  → 原樣輸出、不當作格式
@@ -98,24 +98,24 @@ export function parseWith(m: Matcher, path: string): Record<string, number> | nu
 }
 
 // ── 設定頁的說明文件（示例由目前時間即時算出）──
-export const TOKEN_DOCS: { group: string; items: [string, string][] }[] = [
-  { group: "年", items: [["YYYY", "四位數年"], ["YY", "兩位數年"]] },
-  { group: "月", items: [["MM", "月（補零）"], ["M", "月"], ["MMMM", "月份全名"], ["MMM", "月份簡稱"]] },
-  { group: "日", items: [["DD", "日（補零）"], ["D", "日"], ["Do", "日（序數）"], ["DDDD", "一年中的第幾天（補零）"], ["DDD", "一年中的第幾天"]] },
-  { group: "星期幾", items: [["dddd", "星期全名"], ["ddd", "星期簡稱"], ["dd", "星期最短"], ["d", "星期數字（0=週日）"], ["E", "ISO 星期數字（1=週一）"]] },
-  { group: "時", items: [["HH", "24 小時制（補零）"], ["H", "24 小時制"], ["hh", "12 小時制（補零）"], ["h", "12 小時制"], ["A", "上午／下午（大寫）"], ["a", "上午／下午（小寫）"]] },
-  { group: "分", items: [["mm", "分（補零）"], ["m", "分"]] },
-  { group: "秒", items: [["ss", "秒（補零）"], ["s", "秒"], ["SSS", "毫秒"]] },
-  { group: "週／季", items: [["WW", "ISO 週數（補零）"], ["W", "ISO 週數"], ["GGGG", "ISO 週年"], ["ww", "本地週數（補零）"], ["Q", "季度（日曆季）"]] },
-  { group: "其他", items: [["ZZ", "時區"], ["X", "Unix 秒"]] },
-];
-export const VAR_DOCS: [string, string][] = [
-  ["{{name}}", "日記名稱（建立時輸入，或取自模板檔名，見「日記命名」）"],
-  ["{{weekYear}}", "週記用：這一週所屬的年"],
-  ["{{week}}", "週記用：週數（補零成兩位）"],
-  ["{{quarterYear}}", "季記用：這一季所屬的年"],
-  ["{{quarter}}", "季記用：第幾季（1–4，依「季度起始月」）"],
-];
+export const TOKEN_DOCS: { group: string; items: [string, string][] }[] = lazyConst(() => ([
+  { group: tx("年"), items: [["YYYY", tx("四位數年")], ["YY", tx("兩位數年")]] },
+  { group: tx("月"), items: [["MM", tx("月（補零）")], ["M", tx("月")], ["MMMM", tx("月份全名")], ["MMM", tx("月份簡稱")]] },
+  { group: tx("日"), items: [["DD", tx("日（補零）")], ["D", tx("日")], ["Do", tx("日（序數）")], ["DDDD", tx("一年中的第幾天（補零）")], ["DDD", tx("一年中的第幾天")]] },
+  { group: tx("星期幾"), items: [["dddd", tx("星期全名")], ["ddd", tx("星期簡稱")], ["dd", tx("星期最短")], ["d", tx("星期數字（0=週日）")], ["E", tx("ISO 星期數字（1=週一）")]] },
+  { group: tx("時"), items: [["HH", tx("24 小時制（補零）")], ["H", tx("24 小時制")], ["hh", tx("12 小時制（補零）")], ["h", tx("12 小時制")], ["A", tx("上午／下午（大寫）")], ["a", tx("上午／下午（小寫）")]] },
+  { group: tx("分"), items: [["mm", tx("分（補零）")], ["m", tx("分")]] },
+  { group: tx("秒"), items: [["ss", tx("秒（補零）")], ["s", tx("秒")], ["SSS", tx("毫秒")]] },
+  { group: tx("週／季"), items: [["WW", tx("ISO 週數（補零）")], ["W", tx("ISO 週數")], ["GGGG", tx("ISO 週年")], ["ww", tx("本地週數（補零）")], ["Q", tx("季度（日曆季）")]] },
+  { group: tx("其他"), items: [["ZZ", tx("時區")], ["X", tx("Unix 秒")]] },
+]));
+export const VAR_DOCS: [string, string][] = lazyConst(() => ([
+  ["{{name}}", tx("日記名稱（建立時輸入，或取自模板檔名，見「日記命名」）")],
+  ["{{weekYear}}", tx("週記用：這一週所屬的年")],
+  ["{{week}}", tx("週記用：週數（補零成兩位）")],
+  ["{{quarterYear}}", tx("季記用：這一季所屬的年")],
+  ["{{quarter}}", tx("季記用：第幾季（1–4，依「季度起始月」）")],
+]));
 export const FORMAT_EXAMPLES: string[] = [
   "YYYY-MM-DD", "YYYYMMDD", "YYYY年MM月DD日", "YYYY-MM-DD dddd", "YYYY-MM-DD_ddd",
   "YYYY-MM-DD HH-mm-ss", "YYYY-MM-DD_HH.mm.ss", "MM-DD ddd", "YYYY/MM/DD", 'YYYY-MM-DD" "{{name}}',

@@ -3,7 +3,7 @@ import { Notice, requestUrl } from "obsidian";
 import { CalendarSettings, HolidayEntry } from "../core/settings";
 import { DateRange, Provider } from "../core/types";
 import { normalizeHolidayJson, sourceUrl } from "./holiday-data";
-
+import { tx, sx } from "../i18n";
 export interface HolidayData {
   name: string;          // 假日名稱（一般週末為空字串）
   isRest: boolean;       // 放假
@@ -13,7 +13,7 @@ export interface HolidayData {
 /** 節慶／假日：可切換來源（台灣、中國、各國 Nager.Date），並疊加使用者導入的 JSON */
 export class HolidayProvider implements Provider {
   id = "holiday";
-  name = "節慶／假日";
+  name = tx("節慶／假日");
   private byDate = new Map<string, HolidayEntry>();
   private failed = new Set<string>();
 
@@ -43,7 +43,7 @@ export class HolidayProvider implements Provider {
           } catch (e) {
             this.failed.add(key);
             console.warn(`[dcal] 節慶資料下載失敗 ${key}`, e);
-            new Notice(`節慶資料下載失敗（${key}）。可到設定改用其他來源，或導入自己的 JSON。`);
+            new Notice(sx("節慶資料下載失敗（{0}）。可到設定改用其他來源，或導入自己的 JSON。", key));
           }
         }
         for (const e of list ?? []) this.byDate.set(e.date, e);

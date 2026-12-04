@@ -1,6 +1,6 @@
 import { MarkCfg } from "../core/settings";
 import { resolveColor } from "./color";
-
+import { tx } from "../i18n";
 export const MAX_DOTS = 5;
 
 /**
@@ -56,13 +56,13 @@ export function renderMarks(row: HTMLElement, o: { count: number; met?: boolean[
  */
 export function validateGlyph(input: string): string | null {
   const s = input.trim();
-  if (!s) return "請輸入一個符號";
+  if (!s) return tx("請輸入一個符號");
   const Seg = (Intl as any).Segmenter;
   const graphemes: string[] = Seg ? [...new Seg(undefined, { granularity: "grapheme" }).segment(s)].map((x: any) => x.segment) : Array.from(s);
-  if (graphemes.length !== 1) return "只能輸入單一個字元／符號";
+  if (graphemes.length !== 1) return tx("只能輸入單一個字元／符號");
   for (const ch of Array.from(s)) {
     if (/[\p{Cn}\p{Co}\p{Cc}\p{Cs}]/u.test(ch)) {
-      return `「${ch}」不是標準 Unicode 字元（未指派、私用區或控制字元）`;
+      return tx("「{0}」不是標準 Unicode 字元（未指派、私用區或控制字元）", ch);
     }
   }
   return null;

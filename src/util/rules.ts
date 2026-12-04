@@ -1,6 +1,6 @@
 import type { Moment } from "moment";
 import { moment } from "obsidian";
-
+import { tx } from "../i18n";
 /**
  * 日期規則引擎：把「名稱 日期規則」裡的日期規則編譯成「某一天符不符合」的判斷。
  *
@@ -76,7 +76,7 @@ function interval(start: Ymd, ns: number[], unit: string, count: number | null, 
 const D = "(\\d{1,2})";
 const Y = "(\\d{4})";
 const SEP = "(?=[,\\s;]|$)";
-const NEED_YEAR = "沒有指定年份，缺少起點";
+
 
 interface Tok { re: RegExp; make: (m: RegExpExecArray, ctx: Ctx) => Made; }
 
@@ -98,14 +98,14 @@ const TOKENS: Tok[] = [
   // 單獨的循環間隔 n.nU/cN、nU/N（接在前一個完整日期後面）
   { re: new RegExp(`^(\\d+(?:\\.\\d+)*)([DWMY])/(\\d*)N${SEP}`), make: (m, ctx) => ({ interval: (start: Ymd) => {
       const ns = list(m[1]); const count = m[3] ? num(m[3]) : null;
-      if (count === null && !ctx.years) return { pred: () => false, error: "無限次循環必須指定年份或年份範圍（例如 2026~2027, …），或改成指定次數（例如 /10N）" };
+      if (count === null && !ctx.years) return { pred: () => false, error: tx("無限次循環必須指定年份或年份範圍（例如 2026~2027, …），或改成指定次數（例如 /10N）") };
       const last = count === null ? ctx.years![1] : null;
       const end = count !== null ? addUnits(start, Math.max(...ns), m[2], count - 1) : iso(last!, 12, 31);
       return { self: true, span: { start: iso(start.y, start.m, start.d), end }, pred: interval(start, ns, m[2], count, ctx.years) };
     } }) },
   // M/D/nU/cN 與 M/D/n/c 與 M/D/n（必須先有年份，從年份的 M/D 起算）
   { re: new RegExp(`^${D}/${D}/(\\d{1,3})([DWMY])?(?:/(?:(\\d+)N?|N))?${SEP}`), make: (m, ctx) => {
-      if (!ctx.years) return { pred: () => false, error: `「${m[0].trim()}」${NEED_YEAR}（請寫成 2026, ${m[0].trim()}）` };
+      if (!ctx.years) return { pred: () => false, error: tx("「{0}」{1}（請寫成 2026, {2}）", m[0].trim(), tx("沒有指定年份，缺少起點"), m[0].trim()) };
       const start: Ymd = { y: ctx.years[0], m: num(m[1]), d: num(m[2]), wd: 0 };
       const n = num(m[3]); const unit = m[4] ?? "D"; const count = m[5] ? num(m[5]) : null;
       const end = count !== null ? addUnits(start, n, unit, count - 1) : iso(ctx.years[1], 12, 31);
@@ -149,7 +149,7 @@ const TOKENS: Tok[] = [
   { re: new RegExp(`^${D}${SEP}`), make: (m, ctx) => { const d = num(m[1]); return { span: yearSpan(ctx), pred: (x) => inYears(ctx, x.y) && x.d === d }; } },
 ];
 
-const UNBOUNDED = (tok: string) => `「${tok}」沒有指定年份，會無限延續下去；請加上年份（例如 2026, ${tok}）、年份範圍（例如 2026~2027, ${tok}），或改成指定日期／指定次數`;
+const UNBOUNDED = (tok: string) => tx("「{0}」沒有指定年份，會無限延續下去；請加上年份（例如 2026, {1}）、年份範圍（例如 2026~2027, {2}），或改成指定日期／指定次數", tok, tok, tok);
 
 /** 「2026, 5/20~2027, 5/22」這種跨年區間，整理成 2026/5/20~2027/5/22 */
 const normalize = (s: string) => s.replace(/(\d{4})\s*,\s*(\d{1,2}\/\d{1,2})\s*~\s*(\d{4})\s*,\s*(\d{1,2}\/\d{1,2})/g, "$1/$2~$3/$4");
@@ -161,7 +161,7 @@ export function compileRule(specIn: string): { rule: DateRule | null; error: str
   let ctx: Ctx = { years: null };
   let lastExact: { y: number; m: number; d: number; wd: number } | null = null;
   const src = normalize(specIn.trim());
-  if (!src) return { rule: null, error: "沒有填寫日期規則" };
+  if (!src) return { rule: null, error: tx("沒有填寫日期規則") };
   let pos = 0;
   while (pos < src.length) {
     const ch = src[pos];
@@ -176,7 +176,7 @@ export function compileRule(specIn: string): { rule: DateRule | null; error: str
       const text = m[0].replace(/[,\s;]$/, "");
       if ("year" in out) { ctx = { years: out.year }; lastExact = null; }
       else if ("interval" in out) {
-        if (!lastExact) return { rule: null, error: `「${text}」前面需要先寫一個完整日期（YYYY/M/D）當起點` };
+        if (!lastExact) return { rule: null, error: tx("「{0}」前面需要先寫一個完整日期（YYYY/M/D）當起點", text) };
         const item = out.interval(lastExact);
         if (item.error) return { rule: null, error: item.error };
         preds.pop(); spans.pop();             // 把前面單純的「那一天」換成循環規則
@@ -196,11 +196,11 @@ export function compileRule(specIn: string): { rule: DateRule | null; error: str
     }
     if (!matched) {
       const bad = rest.split(/[,\s;]/)[0];
-      if (/^\d{4}\/M\//.test(rest)) return { rule: null, error: `「${bad}」會無限延續下去；請寫成 ${bad.slice(0, 4)}, ${bad.slice(5)}、${bad.slice(0, 4)}~${Number(bad.slice(0, 4)) + 1}, ${bad.slice(5)}，或加上次數（例如 ${bad}/10N）` };
-      return { rule: null, error: `看不懂「${bad}」` };
+      if (/^\d{4}\/M\//.test(rest)) return { rule: null, error: tx("「{0}」會無限延續下去；請寫成 {1}, {2}、{3}~{4}, {5}，或加上次數（例如 {6}/10N）", bad, bad.slice(0, 4), bad.slice(5), bad.slice(0, 4), Number(bad.slice(0, 4)) + 1, bad.slice(5), bad) };
+      return { rule: null, error: tx("看不懂「{0}」", bad) };
     }
   }
-  if (!preds.length) return { rule: null, error: "沒有可用的日期" };
+  if (!preds.length) return { rule: null, error: tx("沒有可用的日期") };
   const span = spans.length ? { start: spans.map((s) => s.start).sort()[0], end: spans.map((s) => s.end).sort().slice(-1)[0] } : null;
   return { rule: { span, test: (date, anchor) => { const x = ymd(date); return preds.some((p) => p(x, anchor)); } }, error: null };
 }
@@ -229,13 +229,13 @@ export function parseRuleLine(line: string): { name: string; spec: string } | nu
 }
 
 /** 設定頁／建立任務視窗顯示的規則說明 */
-export const RULE_HELP = [
-  '每一條都必須有「範圍」：要指定年份（YYYY 或 YYYY~YYYY），或是本身就是指定日期／指定次數；會無限延續下去的寫法（例如 M/L、2026/M/L）一律不接受，要寫成 2026, M/L 或 2026~2027, M/L 或 2026/M/L/10N。',
-  '名稱可以用 "" 包起來，避免名稱中間的空白被切開，例如 "C CC" 2026/5/20~2026/5/25',
-  '符號：「,」分開｜「;」換一組（年份重新開始）｜「.」隔開多個值（1.3 ＝ 第 1 和第 3）｜「/」連續（M/D）｜「~」範圍',
-  '年份＋日期：YYYY, M/D ｜ YYYY~YYYY, M/D ｜ YYYY, M/D~M/D ｜ YYYY, M/D~YYYY, M/D ｜ YYYY/M/D ｜ D/M/YYYY（月/日/年，例 "12:30 FFF" 10/10/2026）',
-  '每月：YYYY, D, D（僅那一年每月幾號）｜YYYY, D~D（連續幾天）｜YYYY, M/L（每月最後一天，例 DDD 2026, M/L）｜YYYY, M/10/L（每月 10 日和最後一天）｜YYYY/M/L/10N（從該年 1 月起共 10 個月）',
-  '每週：YYYY, W/6E（僅那一年每週六，從添加當天起往後，例 E_E_E 2026, W/6E）｜W/1,3,5E｜W/1~5E｜YYYY/M/D/W/2E（從那天起、僅該年每週二）',
-  '每月第幾個星期幾：YYYY, M/x.xW/x.xE，例 AAA 2026 M/1.3W/1.5E ＝ 僅 2026 年每月第 1、3 個的週一與週五',
-  '每隔一段時間：YYYY/M/D,x(D 日／W 週／M 月／Y 年)/x(N 次)，例 BBB 2026/1/10,2M/5N ＝ 從 2026/1/10 起每隔 2 個月、共 5 次；2026, 1/10/7/12 ＝ 每隔 7 日共 12 次；2026, 1/1/1D/N ＝ 僅 2026 年每天',
+export const ruleHelp = () => [
+  tx("每一條都必須有「範圍」：要指定年份（YYYY 或 YYYY~YYYY），或是本身就是指定日期／指定次數；會無限延續下去的寫法（例如 M/L、2026/M/L）一律不接受，要寫成 2026, M/L 或 2026~2027, M/L 或 2026/M/L/10N。"),
+  tx("名稱可以用 \"\" 包起來，避免名稱中間的空白被切開，例如 \"C CC\" 2026/5/20~2026/5/25"),
+  tx("符號：「,」分開｜「;」換一組（年份重新開始）｜「.」隔開多個值（1.3 ＝ 第 1 和第 3）｜「/」連續（M/D）｜「~」範圍"),
+  tx("年份＋日期：YYYY, M/D ｜ YYYY~YYYY, M/D ｜ YYYY, M/D~M/D ｜ YYYY, M/D~YYYY, M/D ｜ YYYY/M/D ｜ D/M/YYYY（月/日/年，例 \"12:30 FFF\" 10/10/2026）"),
+  tx("每月：YYYY, D, D（僅那一年每月幾號）｜YYYY, D~D（連續幾天）｜YYYY, M/L（每月最後一天，例 DDD 2026, M/L）｜YYYY, M/10/L（每月 10 日和最後一天）｜YYYY/M/L/10N（從該年 1 月起共 10 個月）"),
+  tx("每週：YYYY, W/6E（僅那一年每週六，從添加當天起往後，例 E_E_E 2026, W/6E）｜W/1,3,5E｜W/1~5E｜YYYY/M/D/W/2E（從那天起、僅該年每週二）"),
+  tx("每月第幾個星期幾：YYYY, M/x.xW/x.xE，例 AAA 2026 M/1.3W/1.5E ＝ 僅 2026 年每月第 1、3 個的週一與週五"),
+  tx("每隔一段時間：YYYY/M/D,x(D 日／W 週／M 月／Y 年)/x(N 次)，例 BBB 2026/1/10,2M/5N ＝ 從 2026/1/10 起每隔 2 個月、共 5 次；2026, 1/10/7/12 ＝ 每隔 7 日共 12 次；2026, 1/1/1D/N ＝ 僅 2026 年每天"),
 ].join("\n");

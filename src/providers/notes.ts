@@ -6,7 +6,7 @@ import { periodFiles } from "../notes/periodic";
 import { scanExtraSources } from "../notes/extra-sources";
 import { DAY_MARK } from "../notes/custom-items";
 import { isTaskDone } from "../notes/tasks";
-
+import { tx } from "../i18n";
 export interface TaskStat { total: number; done: number; }
 
 /** diary＝日記；extra＝額外來源（YAML 日期）；taskDiary＝事項/任務日記；path＝只有圓點設定的「讀取路徑」讀到的筆記 */
@@ -42,7 +42,7 @@ export function taskNotesFor(info: DayNotes, cfg: MarkCfg): (PoolItem & { task: 
 /** 每天有哪些筆記、各篇任務清單的完成狀況 */
 export class NotesProvider implements Provider {
   id = "notes";
-  name = "日記統計";
+  name = tx("日記統計");
   private data = new Map<string, DayNotes>();
 
   constructor(private app: App, private getSettings: () => CalendarSettings) {}

@@ -1,6 +1,6 @@
 import type { Moment } from "moment";
 import { CalendarSettings, SEASON_PRESETS, SeasonDef } from "../core/settings";
-
+import { tx } from "../i18n";
 /** 解析自訂季節文字：每行「起月-迄月 名稱」，例如 "3-9 夏季"、"12-2冬季"、"1 春季" */
 export function parseSeasonText(text: string): SeasonDef[] {
   const out: SeasonDef[] = [];
@@ -30,13 +30,14 @@ export function seasonOf(month: number, s: CalendarSettings): SeasonDef | null {
 }
 
 export const QUARTER_CN = ["一", "二", "三", "四"];
-const CN = QUARTER_CN;
+/** 季度的序號文字：中文用「一二三四」，其他語言用 1～4 */
+export const quarterNo = (index: number) => tx(`${QUARTER_CN[index]}§q`);
 
 export function quarterInfo(date: Moment, startMonth: number) {
   const since = (date.month() + 1 - startMonth + 12) % 12;
   const index = Math.floor(since / 3);
   const start = date.clone().startOf("month").subtract(since % 3, "months");
-  return { index: index + 1, label: `第${CN[index]}季度`, start };
+  return { index: index + 1, label: tx("第{0}季度", quarterNo(index)), start };
 }
 
 export function weekStartOf(date: Moment, weekStart: number): Moment {

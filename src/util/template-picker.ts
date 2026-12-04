@@ -1,10 +1,10 @@
 import { App, FuzzySuggestModal, TFile, TFolder } from "obsidian";
-
+import { sx as tx } from "../i18n";
 /** 右鍵「選擇模板建立…」用的檔案挑選器；候選清單由設定決定（所有 .md 或指定資料夾） */
 export class TemplatePicker extends FuzzySuggestModal<TFile> {
   constructor(app: App, private candidates: TFile[], private chooseCb: (f: TFile) => void) {
     super(app);
-    this.setPlaceholder("選擇要套用的模板…");
+    this.setPlaceholder(tx("選擇要套用的模板…"));
   }
   getItems(): TFile[] { return this.candidates; }
   getItemText(f: TFile) { return f.path; }
@@ -15,7 +15,7 @@ export class TemplatePicker extends FuzzySuggestModal<TFile> {
 export class NotePickerModal extends FuzzySuggestModal<TFile> {
   constructor(app: App, private candidates: TFile[], private chooseCb: (f: TFile) => void) {
     super(app);
-    this.setPlaceholder("選擇要開啟的日記…");
+    this.setPlaceholder(tx("選擇要開啟的日記…"));
   }
   getItems(): TFile[] { return this.candidates; }
   getItemText(f: TFile) { return f.basename; }
@@ -26,7 +26,7 @@ export class NotePickerModal extends FuzzySuggestModal<TFile> {
 export class FolderPickerModal extends FuzzySuggestModal<TFolder> {
   constructor(app: App, private chooseCb: (f: TFolder) => void) {
     super(app);
-    this.setPlaceholder("選擇資料夾…");
+    this.setPlaceholder(tx("選擇資料夾…"));
   }
   getItems(): TFolder[] {
     return this.app.vault.getAllLoadedFiles().filter((f): f is TFolder => f instanceof TFolder && f.path !== "/");

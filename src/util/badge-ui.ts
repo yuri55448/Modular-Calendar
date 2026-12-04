@@ -2,7 +2,7 @@ import { App, Modal, Notice } from "obsidian";
 import type { Moment } from "moment";
 import type ModularCalendarPlugin from "../main";
 import { addDateToBadge, parseCustomBadges, removeDateFromBadges } from "./badges";
-
+import { tx, sx } from "../i18n";
 const NONE = "__none";
 
 /** 右鍵「新增自訂徽章」：在某一天加上自訂徽章——可以選已有的標籤，或另外新建；同時會寫進設定裡「休／班／自訂徽章」的自訂徽章文字 */
@@ -12,20 +12,20 @@ export class AddBadgeModal extends Modal {
   onOpen() {
     const rw = this.plugin.settings.restWorkBadge;
     const el = this.contentEl;
-    this.titleEl.setText(`新增自訂徽章：${this.date.format("YYYY/M/D")}`);
+    this.titleEl.setText(tx("新增自訂徽章：{0}", this.date.format("YYYY/M/D")));
     // 「休」「班」也可以選：加進去的日子會跟下載的休假／補班合在一起，顯示成一樣的顏色
     const existing = [...new Set([...parseCustomBadges(rw.customSaved).map((d) => d.label), rw.restLabel, rw.workLabel])];
-    el.createEl("div", { text: existing.length ? "選擇已有的徽章，或下面另外新建" : "還沒有自訂徽章，請在下面輸入新的徽章名稱" });
+    el.createEl("div", { text: existing.length ? tx("選擇已有的徽章，或下面另外新建") : tx("還沒有自訂徽章，請在下面輸入新的徽章名稱") });
     const pick = el.createEl("select", { cls: "dcal-namefield" }) as HTMLSelectElement;
-    pick.createEl("option", { text: "（新建徽章）", attr: { value: "" } });
+    pick.createEl("option", { text: tx("（新建徽章）"), attr: { value: "" } });
     for (const l of existing) pick.createEl("option", { text: l, attr: { value: l } });
-    pick.createEl("option", { text: "無（取消這一天的自訂徽章）", attr: { value: NONE } });
+    pick.createEl("option", { text: tx("無（取消這一天的自訂徽章）"), attr: { value: NONE } });
     pick.value = existing[0] ?? "";
-    el.createEl("div", { text: "新徽章名稱（選了已有的徽章就不用填）" });
-    const fresh = el.createEl("input", { cls: "dcal-namefield", type: "text", attr: { placeholder: "例如：紀念日" } }) as HTMLInputElement;
+    el.createEl("div", { text: tx("新徽章名稱（選了已有的徽章就不用填）") });
+    const fresh = el.createEl("input", { cls: "dcal-namefield", type: "text", attr: { placeholder: tx("例如：紀念日") } }) as HTMLInputElement;
     const btns = el.createDiv({ cls: "dcal-modal-btns" });
-    const ok = btns.createEl("button", { text: "加入", cls: "mod-cta" });
-    btns.createEl("button", { text: "取消" }).onclick = () => this.close();
+    const ok = btns.createEl("button", { text: tx("加入"), cls: "mod-cta" });
+    btns.createEl("button", { text: tx("取消") }).onclick = () => this.close();
     ok.onclick = async () => {
       if (pick.value === NONE) {
         const r = await cancelBadgesOnDay(this.plugin, this.date);
@@ -35,9 +35,9 @@ export class AddBadgeModal extends Modal {
         return;
       }
       const label = (pick.value || fresh.value).trim();
-      if (!label) { new Notice("請選擇或輸入徽章名稱"); return; }
+      if (!label) { new Notice(sx("請選擇或輸入徽章名稱")); return; }
       await addBadgeToDay(this.plugin, label, this.date);
-      new Notice(`已把「${label}」加到 ${this.date.format("YYYY/M/D")}`);
+      new Notice(sx("已把「{0}」加到 {1}", label, this.date.format("YYYY/M/D")));
       this.close();
       this.onDone?.();
     };
@@ -65,6 +65,6 @@ export async function cancelBadgesOnDay(plugin: ModularCalendarPlugin, date: Mom
   rw.custom = wasSynced ? saved.text : draft.text;
   if (saved.changed || draft.changed) await plugin.saveAndRefresh();
   const label = date.format("YYYY/M/D");
-  if (saved.still.length) return { changed: saved.changed, still: saved.still, message: `${label} 的「${saved.still.join("、")}」是由重複或區間規則產生的，無法在這裡取消，請到設定的自訂徽章修改那一行規則` };
-  return { changed: saved.changed, still: [], message: saved.changed ? `已取消 ${label} 的自訂徽章` : `${label} 沒有可以取消的自訂徽章（下載的休假／補班不能在這裡取消）` };
+  if (saved.still.length) return { changed: saved.changed, still: saved.still, message: tx("{0} 的「{1}」是由重複或區間規則產生的，無法在這裡取消，請到設定的自訂徽章修改那一行規則", label, saved.still.join("、")) };
+  return { changed: saved.changed, still: [], message: saved.changed ? tx("已取消 {0} 的自訂徽章", label) : tx("{0} 沒有可以取消的自訂徽章（下載的休假／補班不能在這裡取消）", label) };
 }

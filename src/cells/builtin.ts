@@ -7,7 +7,7 @@ import { renderMarks } from "../util/marks";
 import { resolveColor, toBackground } from "../util/color";
 import { dayBackground, resolveDayBadges } from "./day-badges";
 import { DayItemsEnv, dayItemsModule } from "./day-items";
-
+import { tx } from "../i18n";
 /** 假日名稱與農曆節日／節氣重複時（例如「中秋節」vs「中秋節」），只顯示假日名稱 */
 function dup(holidayName: string, text: string) {
   return !!holidayName && (holidayName.includes(text) || text.includes(holidayName));
@@ -22,7 +22,7 @@ const cssColor = (raw: string) => resolveColor(raw).value || "";
 
 export function createBuiltinCells(getS: () => CalendarSettings, env?: DayItemsEnv): CellModule[] {
   const solarDay: CellModule = {
-    id: "solar-day", name: "公曆日期", slot: "tl", requires: [],
+    id: "solar-day", name: tx("公曆日期"), slot: "tl", requires: [],
     render(ctx, el) {
       const span = el.createSpan({ cls: "dcal-solar", text: String(ctx.date.date()) });
       if (ctx.isToday) {
@@ -34,7 +34,7 @@ export function createBuiltinCells(getS: () => CalendarSettings, env?: DayItemsE
   };
 
   const lunarDay: CellModule = {
-    id: "lunar-day", name: "農曆日期", slot: "info", requires: ["lunar"],
+    id: "lunar-day", name: tx("農曆日期"), slot: "info", requires: ["lunar"],
     render(ctx, el) {
       const d = ctx.data["lunar"] as LunarData | undefined;
       if (d) el.createSpan({ cls: "dcal-lunar", text: d.isFirst ? d.monthText : d.dayText });
@@ -42,7 +42,7 @@ export function createBuiltinCells(getS: () => CalendarSettings, env?: DayItemsE
   };
 
   const festival: CellModule = {
-    id: "festival", name: "農曆節日", slot: "info", requires: ["lunar"],
+    id: "festival", name: tx("農曆節日"), slot: "info", requires: ["lunar"],
     render(ctx, el) {
       const d = ctx.data["lunar"] as LunarData | undefined;
       const h = holidayNameOf(ctx.data);
@@ -52,18 +52,25 @@ export function createBuiltinCells(getS: () => CalendarSettings, env?: DayItemsE
   };
 
   const solarTerm: CellModule = {
-    id: "solar-term", name: "農曆節氣", slot: "info", requires: ["lunar"],
+    id: "solar-term", name: tx("農曆節氣"), slot: "info", requires: ["lunar"],
     render(ctx, el) {
       const d = ctx.data["lunar"] as LunarData | undefined;
       if (!d) return;
-      // 節慶／假日來源選日本時，這裡改顯示日本傳統「六曜」吉凶，取代中文農曆節氣（兩者都是「當天的曆法小標籤」）
-      const text = getS().holiday.source === "jp" ? d.rokuyo : d.term;
-      if (text && !dup(holidayNameOf(ctx.data), text)) el.createSpan({ cls: "dcal-tag dcal-term", text });
+      if (d.term && !dup(holidayNameOf(ctx.data), d.term)) el.createSpan({ cls: "dcal-tag dcal-term", text: d.term });
+    },
+  };
+
+  // 日本傳統「六曜」吉凶（先勝／友引／先負／仏滅／大安／赤口）；以前是借用「農曆節氣」模塊顯示，現在獨立出來
+  const rokuyo: CellModule = {
+    id: "rokuyo", name: tx("吉凶曆（六曜）"), slot: "info", requires: ["lunar"],
+    render(ctx, el) {
+      const d = ctx.data["lunar"] as LunarData | undefined;
+      if (d?.rokuyo && !dup(holidayNameOf(ctx.data), d.rokuyo)) el.createSpan({ cls: "dcal-tag dcal-term", text: d.rokuyo });
     },
   };
 
   const holidayName: CellModule = {
-    id: "holiday-name", name: "假日名稱", slot: "info", requires: ["holiday"],
+    id: "holiday-name", name: tx("假日名稱"), slot: "info", requires: ["holiday"],
     render(ctx, el) {
       const h = holidayNameOf(ctx.data);
       if (!h) return;
@@ -75,7 +82,7 @@ export function createBuiltinCells(getS: () => CalendarSettings, env?: DayItemsE
 
   /** 休／班／自訂徽章：合併標準假日資料與自訂日期規則，依優先序排序，最左邊最優先 */
   const restWorkBadge: CellModule = {
-    id: "rest-work-badge", name: "休／班／自訂徽章", slot: "tr", requires: ["holiday"],
+    id: "rest-work-badge", name: tx("休／班／自訂徽章"), slot: "tr", requires: ["holiday"],
     render(ctx, el) {
       const cfg = getS().restWorkBadge;
       const badges = resolveDayBadges(cfg, holidayOf(ctx.data), ctx.date);
@@ -100,7 +107,7 @@ export function createBuiltinCells(getS: () => CalendarSettings, env?: DayItemsE
    * 決定要用哪一個的底色——跟畫面上徽章本身的「左到右優先序」是分開的兩件事，因為底色只能選一個。
    */
   const holidayBg: CellModule = {
-    id: "holiday-bg", name: "假日底色", slot: "background", requires: ["holiday"],
+    id: "holiday-bg", name: tx("假日底色"), slot: "background", requires: ["holiday"],
     render(ctx, el) {
       const cell = el.closest(".dcal-cell");
       if (!cell) return false;
@@ -116,7 +123,7 @@ export function createBuiltinCells(getS: () => CalendarSettings, env?: DayItemsE
   };
 
   const noteDot: CellModule = {
-    id: "note-dot", name: "日記圓點", slot: "info", requires: ["notes"],
+    id: "note-dot", name: tx("日記圓點"), slot: "info", requires: ["notes"],
     render(ctx, el) {
       const info = ctx.data["notes"] as DayNotes | null;
       if (!info) return;
@@ -130,7 +137,7 @@ export function createBuiltinCells(getS: () => CalendarSettings, env?: DayItemsE
    * 全部都勾選完成就變回一般的圓點樣式（點數＝有任務清單的筆記篇數）
    */
   const taskDot: CellModule = {
-    id: "task-dot", name: "任務清單圓點", slot: "info", requires: ["notes"],
+    id: "task-dot", name: tx("任務清單圓點"), slot: "info", requires: ["notes"],
     render(ctx, el) {
       const info = ctx.data["notes"] as DayNotes | null;
       if (!info) return;
@@ -141,7 +148,7 @@ export function createBuiltinCells(getS: () => CalendarSettings, env?: DayItemsE
       if (pending > 0) {
         const row = el.createDiv({ cls: "dcal-markrow dcal-pending" });
         const c = cssColor(s.noteMarks.taskPending.color);
-        const span = row.createSpan({ cls: "dcal-pending-mark", text: `${s.noteMarks.taskPending.symbol} ${pending}`, attr: { title: `${pending} 項任務還沒完成` } });
+        const span = row.createSpan({ cls: "dcal-pending-mark", text: `${s.noteMarks.taskPending.symbol} ${pending}`, attr: { title: tx("{0} 項任務還沒完成", pending) } });
         if (c) span.style.color = c;
         return;
       }
@@ -149,5 +156,5 @@ export function createBuiltinCells(getS: () => CalendarSettings, env?: DayItemsE
     },
   };
 
-  return [solarDay, lunarDay, festival, solarTerm, holidayName, restWorkBadge, holidayBg, ...(env ? [dayItemsModule(env)] : []), noteDot, taskDot];
+  return [solarDay, lunarDay, festival, solarTerm, rokuyo, holidayName, restWorkBadge, holidayBg, ...(env ? [dayItemsModule(env)] : []), noteDot, taskDot];
 }

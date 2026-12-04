@@ -1,10 +1,10 @@
 import type { Moment } from "moment";
-
+import { lazyConst, tx } from "../i18n";
 export type PeriodKind = "daily" | "weekly" | "monthly" | "quarterly" | "yearly" | "taskDiary";
 export const PERIOD_KINDS: PeriodKind[] = ["daily", "weekly", "monthly", "quarterly", "yearly", "taskDiary"];
-export const PERIOD_LABEL: Record<PeriodKind, string> = {
-  daily: "日記", weekly: "週記", monthly: "月記", quarterly: "季記", yearly: "年記", taskDiary: "事項/任務日記",
-};
+export const PERIOD_LABEL: Record<PeriodKind, string> = lazyConst(() => ({
+  daily: tx("日記"), weekly: tx("週記"), monthly: tx("月記"), quarterly: tx("季記"), yearly: tx("年記"), taskDiary: tx("事項/任務日記"),
+}));
 
 /**
  * background 整格底層｜tl 左上（公曆日期）｜tc 上方中間｜tr 右上（休／班）

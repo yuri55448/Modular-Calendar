@@ -1,7 +1,7 @@
 import { App, Notice, TFile } from "obsidian";
 import type { Moment } from "moment";
 import { TaskEntry } from "./query";
-
+import { tx, sx } from "../i18n";
 const TASK_RE = /^(\s*(?:[-*+]|\d+\.)\s*\[)(.)(\]\s*)([\s\S]*)$/;
 const TASK_LINE_RE = /^\s*(?:[-*+]|\d+\.)\s*\[.\]/;
 const HEADING_RE = /^#{1,6}\s/;
@@ -42,7 +42,7 @@ export async function toggleTask(app: App, t: TaskEntry, today?: Moment): Promis
     done = true;
     return lines.join("\n");
   });
-  if (!done) new Notice("找不到這個任務，可能已被修改");
+  if (!done) new Notice(sx("找不到這個任務，可能已被修改"));
   return done;
 }
 

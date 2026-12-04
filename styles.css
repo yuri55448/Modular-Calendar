@@ -30,7 +30,7 @@
 .dcal-seg-btn.is-active { background: var(--interactive-accent); color: var(--text-on-accent); }
 
 /* ── 月曆格 ── */
-.dcal-grid { display: grid; grid-template-columns: var(--dcal-week-col) repeat(7, minmax(0, 1fr)); gap: 2px; }
+.dcal-grid { display: grid; grid-template-columns: var(--dcal-week-col) repeat(var(--dcal-cols, 7), minmax(0, 1fr)); gap: 2px; }
 /* 格線：利用 grid 容器本身的背景色透出 gap 間隙，做出格子與週數欄之間的網格線 */
 .dcal-grid.dcal-gridlines { background: var(--dcal-gridline-color, var(--background-modifier-border)); gap: var(--dcal-gridline-width, 1px); }
 .dcal-weekday {
@@ -236,7 +236,8 @@
 .dcal-export-setting .setting-item-control input[type="text"] { width: 110px; min-width: 80px; flex: 0 0 auto; }
 
 /* ── 顏色欄位：切到「自訂」才顯示輸入框，用 class 切換而不是整頁重繪 ── */
-.dcal-hidden { display: none !important; }
+/* 隱藏：靠提高選擇器的特異性（連寫三個 class）蓋過元素自己的 display 設定，不使用強制覆蓋的寫法 */
+.dcal-hidden.dcal-hidden.dcal-hidden { display: none; }
 
 /* ── 時間軸篩選列 ── */
 .dcal-tl-bar { margin-bottom: 8px; }
@@ -348,31 +349,26 @@
 .dcal-root { container-type: inline-size; }
 .dcal-wk-label { display: none; }
 
-/* 視窗窄（側邊欄）時，週曆改成「一天一列」的清單：左邊日期與星期、右邊當天的內容，每一天都看得到完整內容 */
-@container (max-width: 560px) {
-  .dcal-mode-week .dcal-grid { grid-template-columns: 1fr; }
-  .dcal-mode-week .dcal-weekday { display: none; }
-  .dcal-mode-week .dcal-weekcol { grid-column: 1 / -1; border-right: 0; flex-direction: row; align-items: center; gap: 8px; }
-  .dcal-mode-week .dcal-cell { min-height: 0; display: flex; flex-direction: row; align-items: flex-start; gap: 10px; padding: 6px 8px; }
-  .dcal-mode-week .dcal-slot:not(.dcal-slot-background) { position: static; transform: none; }
-  .dcal-mode-week .dcal-slot-tl { flex: 0 0 auto; min-width: 34px; }
-  .dcal-mode-week .dcal-wk-label { display: inline; flex: 0 0 auto; min-width: 18px; color: var(--text-muted); }
-  .dcal-mode-week .dcal-info-stack { margin-top: 0; flex: 1 1 auto; min-width: 0; }
-  .dcal-mode-week .dcal-slot-tr { flex: 0 0 auto; margin-left: auto; }
-}
-@container (max-width: 560px) {
-  .dcal-mode-week .dcal-wk-label { order: 0; }
-  .dcal-mode-week .dcal-slot-tl { order: 1; }
-  .dcal-mode-week .dcal-info-stack { order: 2; }
-  .dcal-mode-week .dcal-slot-tr, .dcal-mode-week .dcal-slot-bl, .dcal-mode-week .dcal-slot-br { order: 3; }
-}
+/* 週曆縱向樣式（縱向 7／5／3）：一天一列的清單，左邊日期與星期、右邊當天的內容，每一天都看得到完整內容。
+   橫向樣式（橫向 7／5／3）不論視窗多窄都維持一天一欄（欄數由 --dcal-cols 決定） */
+.dcal-mode-week.dcal-wk-vert .dcal-grid { grid-template-columns: 1fr; }
+.dcal-mode-week.dcal-wk-vert .dcal-weekday { display: none; }
+.dcal-mode-week.dcal-wk-vert .dcal-weekcol { grid-column: 1 / -1; border-right: 0; flex-direction: row; align-items: center; gap: 8px; }
+.dcal-mode-week.dcal-wk-vert .dcal-cell { min-height: 0; display: flex; flex-direction: row; align-items: flex-start; gap: 10px; padding: 6px 8px; }
+.dcal-mode-week.dcal-wk-vert .dcal-slot:not(.dcal-slot-background) { position: static; transform: none; }
+.dcal-mode-week.dcal-wk-vert .dcal-slot-tl { flex: 0 0 auto; min-width: 34px; }
+.dcal-mode-week.dcal-wk-vert .dcal-wk-label { display: inline; flex: 0 0 auto; min-width: 18px; color: var(--text-muted); }
+.dcal-mode-week.dcal-wk-vert .dcal-info-stack { margin-top: 0; flex: 1 1 auto; min-width: 0; }
+.dcal-mode-week.dcal-wk-vert .dcal-slot-tr { flex: 0 0 auto; margin-left: auto; }
+.dcal-mode-week.dcal-wk-vert .dcal-wk-label { order: 0; }
+.dcal-mode-week.dcal-wk-vert .dcal-slot-tl { order: 1; }
+.dcal-mode-week.dcal-wk-vert .dcal-info-stack { order: 2; }
+.dcal-mode-week.dcal-wk-vert .dcal-slot-tr, .dcal-mode-week.dcal-wk-vert .dcal-slot-bl, .dcal-mode-week.dcal-wk-vert .dcal-slot-br { order: 3; }
 
 /* ── 週曆／日曆：格子高度固定（可拖曳調整、各自獨立），內容超過高度時格子裡自動變成滾動 ── */
 .dcal-mode-week .dcal-cell { height: var(--dcal-cell-height); }
-@container (max-width: 560px) {
-  .dcal-mode-week .dcal-cell { height: calc(var(--dcal-cell-height) * 0.45); min-height: 0; }
-  .dcal-mode-week .dcal-info-stack { max-height: 100%; overflow-y: auto; }
-}
+.dcal-mode-week.dcal-wk-vert .dcal-cell { height: calc(var(--dcal-cell-height) * 0.45); min-height: 0; }
+.dcal-mode-week.dcal-wk-vert .dcal-info-stack { max-height: 100%; overflow-y: auto; }
 .dcal-mode-day .dcal-grid { grid-template-columns: 1fr; }
 .dcal-mode-day .dcal-weekday, .dcal-mode-day .dcal-weekcol { display: none; }
 .dcal-mode-day .dcal-cell { height: var(--dcal-cell-height); min-height: var(--dcal-cell-height); }
@@ -405,6 +401,7 @@
 /* ── 月曆內容浮層 ── */
 .dcal-pop-title { font-weight: 600; margin-bottom: 6px; }
 .dcal-pop-row { display: flex; align-items: center; gap: 4px; padding: 2px 0; cursor: pointer; }
+.dcal-pop-sep { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--background-modifier-border); }
 .dcal-pop-help { font-size: var(--font-ui-smaller); color: var(--text-muted); margin: 6px 0 2px; }
 
 .dcal-panel-bar { flex-wrap: wrap; }
@@ -435,3 +432,19 @@
 .dcal-set-tab:hover { border-color: var(--interactive-accent); }
 .dcal-set-tab.is-active { background: var(--interactive-accent); color: var(--text-on-accent); border-color: transparent; }
 .dcal-set-page.dcal-hidden { display: none; }
+
+/* ── 連動月曆 ── */
+.dcal-gdot { font-size: 0.9em; }
+.dcal-guide { white-space: pre-wrap; font-size: var(--font-ui-smaller); padding: 8px; border-radius: 6px; background: var(--background-secondary); }
+.dcal-g-lists { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 12px; padding-left: 4px; }
+.dcal-item-remote .dcal-item-title { flex: 1 1 auto; }
+
+/* 設定頁：同一列並排的勾選框 */
+.dcal-inline-check { display: inline-flex; align-items: center; gap: 2px; margin-left: 10px; white-space: nowrap; }
+
+/* 時間軸：檔名後面接的來源標籤（筆記／事項/任務日記）跟檔名隔開 */
+.dcal-tl-source { margin-left: 0.6em; color: var(--text-muted); font-weight: normal; font-size: var(--font-ui-smaller); }
+
+/* 設定頁「循環哪些樣式」：勾選框很多，英文名稱又長，允許換行，不要把左邊的名稱與說明擠沒了 */
+.dcal-cycle-set .setting-item-info { flex: 1 1 40%; min-width: 12em; }
+.dcal-cycle-set .setting-item-control { flex: 1 1 60%; flex-wrap: wrap; justify-content: flex-start; gap: 4px 6px; }

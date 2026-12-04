@@ -4,7 +4,7 @@ import { Lunar } from "lunar-javascript";
 import { CalendarSettings, Elapsed } from "../core/settings";
 import { japaneseEra } from "./japan";
 import { t } from "./s2t";
-
+import { tx } from "../i18n";
 /** 目前選的節慶／假日來源對應的國家代碼（沒有對應國家時回傳空字串） */
 export function effectiveCountry(s: CalendarSettings): string {
   switch (s.holiday.source) {
@@ -21,8 +21,8 @@ export function effectiveCountry(s: CalendarSettings): string {
 export function nationalYear(country: string, date: Moment): string | null {
   const y = date.year();
   if (country === "JP") return japaneseEra(date);
-  if (country === "TW") return y >= 1912 ? `中華民國${y - 1911}年` : null;
-  if (country === "TH") return `佛曆${y + 543}年`;
+  if (country === "TW") return y >= 1912 ? tx("中華民國{0}年", y - 1911) : null;
+  if (country === "TH") return tx("佛曆{0}年", y + 543);
   return null;
 }
 
@@ -51,16 +51,16 @@ export function altDateText(s: CalendarSettings, date: Moment): string {
     const start = moment(alt.startDate, "YYYY-MM-DD");
     if (!start.isValid()) return "";
     const e = elapsedSince(start, date, alt.elapsed);
-    return e ? `${alt.name}${e.y}年${e.m}月${e.d}日` : "";
+    return e ? tx("{0}{1}年{2}月{3}日", alt.name, e.y, e.m, e.d) : "";
   }
   if (alt.mode === "national") {
     const y = nationalYear(country, date);
-    return y ? `${y}${date.month() + 1}月${date.date()}日` : "";
+    return y ? tx("{0}{1}月{2}日", y, date.month() + 1, date.date()) : "";
   }
   // 國家的農曆年月日
   try {
     const l = Lunar.fromDate(date.toDate());
-    if (country === "JP") return `旧暦${Math.abs(l.getMonth())}月${l.getDay()}日`;
+    if (country === "JP") return tx("旧暦{0}月{1}日", Math.abs(l.getMonth()), l.getDay());
     return t(l.getYearInGanZhi() + l.getYearShengXiao()) + "年" + t(l.getMonthInChinese()) + "月" + t(l.getDayInChinese());
   } catch { return ""; }
 }

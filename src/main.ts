@@ -2,11 +2,18 @@ import { Notice, Plugin, TFile, WorkspaceLeaf, moment } from "obsidian";
 import type { Moment } from "moment";
 import { Registry } from "./core/registry";
 import { CalendarSettings, ensureModulePlaced, mergeSettings } from "./core/settings";
+import { applyRegionSetting } from "./core/locale";
+import { setUiLanguage } from "./i18n";
 import { CreateOpts, PeriodKind } from "./core/types";
 import { LunarProvider } from "./providers/lunar";
 import { HolidayProvider } from "./providers/holiday";
 import { NotesProvider } from "./providers/notes";
 import { CustomItemsProvider } from "./providers/customitems";
+import { LinkedProvider } from "./providers/linked";
+import { SyncManager } from "./sync/manager";
+import { Mirror } from "./sync/mirror";
+import { GoogleItemModal } from "./sync/google-ui";
+import type { RemoteItem } from "./sync/types";
 import { DayEntry, doneKey, setOccurrenceDone } from "./notes/custom-items";
 import { createBuiltinCells } from "./cells/builtin";
 import { MonthView, VIEW_TYPE_MONTH } from "./views/month";
@@ -19,7 +26,7 @@ import { filesUnder } from "./notes/custom-entries";
 import { TemplatePicker } from "./util/template-picker";
 import { initIndex, NoteIndex } from "./notes/index";
 import { injectFonts } from "./util/fonts";
-
+import { sx as tx } from "./i18n";
 /** 新增任務前選的存放位置 */
 export interface TaskTarget {
   where: "diary" | "location" | "custom";
@@ -38,6 +45,8 @@ const LEGACY_V03_MODULES = ["solar-day", "lunar-day", "festival", "solar-term", 
 export default class ModularCalendarPlugin extends Plugin {
   /** 月曆格子裡被點開「還有 N 筆記錄」的日期（只在這次開啟期間記住） */
   expandedDays = new Set<string>();
+  /** 連動月曆（Google）；預設關閉，開啟並綁定帳號後才會連網 */
+  sync: SyncManager | null = null;
 
   settings!: CalendarSettings;
   registry = new Registry();
@@ -46,7 +55,14 @@ export default class ModularCalendarPlugin extends Plugin {
   async onload() {
     const raw = await this.loadData();
     this.settings = mergeSettings(raw);
+    // 0.19 的設定只有 langGroup：換算成國家，月曆畫面語言才不會因為升級而改變
+    if (raw && !(raw as { region?: string }).region && this.settings.langGroup) {
+      this.settings.region = ({ "zh-TW": "TW", "zh-CN": "CN", ja: "JP" } as Record<string, string>)[this.settings.langGroup] ?? "none";
+    }
+    applyUiLanguage(this.settings);   // 先決定介面語言，後面註冊的指令名稱才會是對的語言
     const isFirstRun = !raw;
+    this.sync = new SyncManager(this);
+    this.sync.mirror = new Mirror(this.app, () => this.settings, this.sync);
 
     this.noteIndex = initIndex(this.app, () => this.settings);
 
@@ -55,6 +71,7 @@ export default class ModularCalendarPlugin extends Plugin {
     this.registry.registerProvider(new HolidayProvider(() => this.settings, () => this.saveSettings()));
     this.registry.registerProvider(new NotesProvider(this.app, () => this.settings));
     this.registry.registerProvider(new CustomItemsProvider(this.app, () => this.settings));
+    this.registry.registerProvider(new LinkedProvider(() => this.sync));
 
     // Cell 模塊
     const cells = createBuiltinCells(() => this.settings, {
@@ -62,18 +79,31 @@ export default class ModularCalendarPlugin extends Plugin {
       open: (file, line) => { void openFile(this.app, file, { newTab: this.settings.openIn === "tab", line }); },
       toggleEntry: (e) => this.toggleCustomEntry(e),
       toggleLine: (file, line) => this.toggleNoteTask(file, line),
+      openRemote: (item) => this.openRemote(item),
+      toggleRemote: async (item) => { try { await this.sync?.toggleTask(item); } catch (e) { new Notice(tx("更新 Google 工作失敗：{0}", (e as Error).message)); } },
       expanded: this.expandedDays,
       refresh: () => { void this.refreshViews(); },
     });
     cells.forEach((c) => { this.registry.registerCell(c); ensureModulePlaced(this.settings, c.id, c.slot); });
 
-    // 第一次啟動：預設為「標準月曆」（只留公曆日期），其餘全部關閉
+    // 第一次啟動：預設為「標準月曆」（只留公曆日期），其餘全部關閉；再依 Obsidian 介面語言打開該語言用得到的功能
+    // （中文：農曆＋假日；日文：吉凶曆＋假日；英文與其他：什麼都不加）
     if (isFirstRun) {
       this.settings.disabledModules = cells.map((c) => c.id).filter((id) => !STANDARD_CELL_IDS.includes(id));
+      applyRegionSetting(this.settings, "auto");
     }
     // 把新版新增的模塊，對「已經用過本外掛」的人也視為關閉，避免升級後畫面突然多出東西
     const known = new Set(this.settings.knownModules);
     if (!isFirstRun && !raw.knownModules) LEGACY_V03_MODULES.forEach((id) => known.add(id));
+    // v0.19：六曜從「農曆節氣」獨立成「吉凶曆（六曜）」。以前節慶來源選日本時，農曆節氣模塊顯示的其實是六曜，
+    // 所以升級時把這個模塊換成吉凶曆（位置不變），畫面跟升級前一樣
+    if (!isFirstRun && !known.has("rokuyo") && this.settings.holiday.source === "jp" && !this.settings.disabledModules.includes("solar-term")) {
+      // 先拿掉上面 ensureModulePlaced 另外加在最後面的那一列，再把吉凶曆接在農曆節氣後面（同一列）
+      const rows = this.settings.infoRows.map((r) => r.filter((id) => id !== "rokuyo")).filter((r) => r.length);
+      this.settings.infoRows = rows.map((r) => r.flatMap((id) => (id === "solar-term" ? ["solar-term", "rokuyo"] : [id])));
+      this.settings.disabledModules.push("solar-term");
+      known.add("rokuyo");
+    }
     for (const c of cells) {
       if (!known.has(c.id)) {
         if (!isFirstRun) this.settings.disabledModules.push(c.id);
@@ -85,29 +115,39 @@ export default class ModularCalendarPlugin extends Plugin {
 
     // Action 模塊
     this.registry.registerAction({
-      id: "select-day", name: "單擊：選取日期", trigger: "click",
+      id: "select-day", name: tx("單擊：選取日期"), trigger: "click",
       run: (ctx, _e, host) => host.selectDate(ctx.date),
     });
     this.registry.registerAction({
-      id: "open-daily", name: "雙擊：開啟／建立日記", trigger: "dblclick",
+      id: "open-daily", name: tx("雙擊：開啟／建立日記"), trigger: "dblclick",
       run: (ctx, _e, host) => host.openNote("daily", ctx.date, undefined, true),
     });
     this.registry.registerAction({
-      id: "cell-menu", name: "右鍵：建立日／週／月／季／年記", trigger: "contextmenu",
+      id: "cell-menu", name: tx("右鍵：建立日／週／月／季／年記"), trigger: "contextmenu",
       run: (ctx, e, host) => host.openMenu(e, ctx.date),
     });
 
     this.registerView(VIEW_TYPE_MONTH, (leaf: WorkspaceLeaf) => new MonthView(leaf, this));
     this.registerView(VIEW_TYPE_ITEMS, (leaf) => new ItemsView(leaf, this));
-    this.addRibbonIcon("calendar-days", "開啟模塊化月曆", () => this.activateView());
-    this.addCommand({ id: "open-calendar", name: "開啟月曆", callback: () => this.activateView() });
-    this.addCommand({ id: "open-custom-items-tab", name: "在新分頁開啟「自訂事項/任務」", callback: () => this.openItemsTab() });
-    this.addCommand({ id: "open-calendar-new-tab", name: "在新分頁開啟一份月曆", callback: () => this.activateView(true) });
+    this.addRibbonIcon("calendar-days", tx("開啟模塊化月曆"), () => this.activateView());
+    this.addCommand({ id: "open-calendar", name: tx("開啟月曆"), callback: () => this.activateView() });
+    this.addCommand({
+      id: "sync-linked-calendars", name: tx("立即同步連動月曆"),
+      callback: async () => {
+        if (!this.sync?.active()) { new Notice(tx("連動月曆尚未開啟，或還沒有綁定帳號（設定 → 連動月曆）")); return; }
+        const ok = await this.sync.syncNow();
+        new Notice(ok ? tx("連動月曆已同步") : tx("同步失敗：{0}", this.sync.lastError));
+      },
+    });
+    // 每分鐘看一次：到了設定的間隔才真的同步
+    this.registerInterval(window.setInterval(() => { void this.sync?.tick(); }, 60_000));
+    this.addCommand({ id: "open-custom-items-tab", name: tx("在新分頁開啟「自訂事項/任務」"), callback: () => this.openItemsTab() });
+    this.addCommand({ id: "open-calendar-new-tab", name: tx("在新分頁開啟一份月曆"), callback: () => this.activateView(true) });
     const cmds: [PeriodKind, string][] = [
-      ["daily", "今日日記"], ["weekly", "本週週記"], ["monthly", "本月月記"], ["quarterly", "本季季記"], ["yearly", "今年年記"],
+      ["daily", tx("今日日記")], ["weekly", tx("本週週記")], ["monthly", tx("本月月記")], ["quarterly", tx("本季季記")], ["yearly", tx("今年年記")],
     ];
     for (const [kind, label] of cmds) {
-      this.addCommand({ id: `open-${kind}`, name: `開啟／建立${label}`, callback: () => this.openPeriod(kind, moment()) });
+      this.addCommand({ id: `open-${kind}`, name: tx("開啟／建立{0}", label), callback: () => this.openPeriod(kind, moment()) });
     }
     this.addSettingTab(new CalendarSettingTab(this.app, this));
     injectFonts(this.app, this.settings);
@@ -138,6 +178,12 @@ export default class ModularCalendarPlugin extends Plugin {
   async saveAndRefresh() {
     await this.saveSettings();
     await this.refreshViews();
+  }
+
+  /** 開啟連動月曆項目的編輯視窗 */
+  openRemote(item: RemoteItem) {
+    if (!this.sync) return;
+    new GoogleItemModal(this.app, this, { item }).open();
   }
 
   /** 勾選一次自訂任務：完成次數 +1（寫進筆記裡那條任務下面的完成記錄）；已經完成（達到需要次數）再點一次就歸零 */
@@ -219,7 +265,7 @@ export default class ModularCalendarPlugin extends Plugin {
     const openInTab = newTab ?? this.settings.openIn === "tab";
     if (kind === "daily" && this.settings.naming.nameMode === "prompt" && opts.name === undefined && !opts.extra) {
       const { askCreate } = await import("./util/modals");
-      const r = await askCreate(this.app, { title: "建立日記", askName: true, placeholder: "日記名稱（可留空）" });
+      const r = await askCreate(this.app, { title: tx("建立日記"), askName: true, placeholder: tx("日記名稱（可留空）") });
       if (!r) return;
       opts = { ...opts, name: r.name };
     }
@@ -302,7 +348,7 @@ export default class ModularCalendarPlugin extends Plugin {
     const s = this.settings;
     const anyApp = this.app as any;
     const cmdId = "obsidian-tasks-plugin:edit-task";
-    if (!anyApp.commands?.executeCommandById) { new Notice("找不到 Tasks 的「Create or edit task」命令"); return false; }
+    if (!anyApp.commands?.executeCommandById) { new Notice(tx("找不到 Tasks 的「Create or edit task」命令")); return false; }
     const leaf = this.app.workspace.getLeaf(s.openIn === "tab" ? "tab" : false);
     await leaf.openFile(file);
     anyApp.workspace.setActiveLeaf?.(leaf, { focus: true });
@@ -312,7 +358,7 @@ export default class ModularCalendarPlugin extends Plugin {
       editor = anyApp.workspace.activeEditor?.editor ?? (leaf.view as any)?.editor ?? null;
       if (!editor) await new Promise((r) => setTimeout(r, 50));
     }
-    if (!editor) { new Notice("編輯器還沒準備好，請在已開啟的筆記裡手動執行 Tasks: Create or edit task"); return false; }
+    if (!editor) { new Notice(tx("編輯器還沒準備好，請在已開啟的筆記裡手動執行 Tasks: Create or edit task")); return false; }
     editor.setCursor?.({ line, ch: 0 });
     editor.focus?.();
     anyApp.commands.executeCommandById(cmdId);
@@ -327,7 +373,7 @@ export default class ModularCalendarPlugin extends Plugin {
   async openTasksPanel(date: Moment, heading?: string, target?: TaskTarget) {
     const s = this.settings;
     const anyApp = this.app as any;
-    if (!this.hasTasksPlugin()) { new Notice("需要安裝 Tasks 插件"); return; }
+    if (!this.hasTasksPlugin()) { new Notice(tx("需要安裝 Tasks 插件")); return; }
     const h = target?.heading ?? heading ?? s.taskAdd.headings[0] ?? "";
 
     const api = anyApp.plugins?.plugins?.["obsidian-tasks-plugin"]?.apiV1;
@@ -338,7 +384,7 @@ export default class ModularCalendarPlugin extends Plugin {
       await this.app.vault.process(file, (d) => insertLineUnderHeading(d, h, line.trim().replace(/\n+/g, " ")));
       this.noteIndex.markDirty();
       await this.refreshViews();
-      new Notice(`已新增任務到 ${file.basename}`);
+      new Notice(tx("已新增任務到 {0}", file.basename));
       return;
     }
 
@@ -353,11 +399,11 @@ export default class ModularCalendarPlugin extends Plugin {
    * 按確定後把那一行換成編輯後的結果；沒有 API 的舊版本就開啟檔案、游標放在那一行再執行命令。
    */
   async editTaskWithTasks(file: TFile, line: number) {
-    if (!this.hasTasksPlugin()) { new Notice("需要安裝 Tasks 插件"); return; }
+    if (!this.hasTasksPlugin()) { new Notice(tx("需要安裝 Tasks 插件")); return; }
     const anyApp = this.app as any;
     const lines = (await this.app.vault.read(file)).split("\n");
     const current = lines[line] ?? "";
-    if (!/^\s*(?:[-*+]|\d+\.)\s*\[.\]/.test(current)) { new Notice("找不到這個任務，可能已被修改"); return; }
+    if (!/^\s*(?:[-*+]|\d+\.)\s*\[.\]/.test(current)) { new Notice(tx("找不到這個任務，可能已被修改")); return; }
     const api = anyApp.plugins?.plugins?.["obsidian-tasks-plugin"]?.apiV1;
     if (typeof api?.editTaskLineModal === "function") {
       const edited: string = await api.editTaskLineModal(current);
@@ -375,4 +421,11 @@ export default class ModularCalendarPlugin extends Plugin {
     }
     await this.runTasksCommandAt(file, line);
   }
+}
+
+/** 依設定決定外掛介面語言（導入的語言從設定裡的翻譯表取） */
+export function applyUiLanguage(s: CalendarSettings) {
+  const m = /^pack:(.+)$/.exec(s.uiLang);
+  const strings = m ? s.uiPacks[m[1]] : undefined;
+  setUiLanguage(m && !strings ? "auto" : s.uiLang, m && strings ? { language: m[1], strings } : null);
 }

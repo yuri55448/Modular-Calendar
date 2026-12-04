@@ -1,6 +1,6 @@
 import { moment } from "obsidian";
-
-const WEEK = ["一", "二", "三", "四", "五", "六", "日"];
+import { lazyConst, tx } from "../i18n";
+const WEEK = lazyConst(() => ["一§wd", "二§wd", "三§wd", "四§wd", "五§wd", "六§wd", "日§wd"].map((k) => tx(k)));
 
 /**
  * 小月曆（點一下日期就選取）：‹ › 切換月份，今天與目前選取的日期會標出來。
@@ -13,9 +13,9 @@ export function renderMiniCalendar(host: HTMLElement, o: { value: string; onPick
     host.empty();
     const today = moment().format("YYYY-MM-DD");
     const head = host.createDiv({ cls: "dcal-mc-head" });
-    head.createEl("button", { cls: "dcal-mc-nav", text: "‹", attr: { title: "上個月" } }).onclick = () => { cur = cur.clone().subtract(1, "months"); draw(); };
-    head.createSpan({ cls: "dcal-mc-title", text: cur.format("YYYY 年 M 月") });
-    head.createEl("button", { cls: "dcal-mc-nav", text: "›", attr: { title: "下個月" } }).onclick = () => { cur = cur.clone().add(1, "months"); draw(); };
+    head.createEl("button", { cls: "dcal-mc-nav", text: "‹", attr: { title: tx("上個月") } }).onclick = () => { cur = cur.clone().subtract(1, "months"); draw(); };
+    head.createSpan({ cls: "dcal-mc-title", text: cur.format(tx("YYYY 年 M 月")) });
+    head.createEl("button", { cls: "dcal-mc-nav", text: "›", attr: { title: tx("下個月") } }).onclick = () => { cur = cur.clone().add(1, "months"); draw(); };
     const grid = host.createDiv({ cls: "dcal-mc-grid" });
     for (const w of WEEK) grid.createSpan({ cls: "dcal-mc-wd", text: w });
     const lead = (cur.day() + 6) % 7;                       // 星期一開頭

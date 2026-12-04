@@ -51,3 +51,25 @@ export class FolderSuggest extends AbstractInputSuggest<TFolder> {
     this.close();
   }
 }
+
+export interface ListItem { value: string; label: string; alt?: string }
+
+/** 可搜尋的清單欄位（例如選國家）：輸入文字就篩選，點選後呼叫 onPick */
+export class ListSuggest extends AbstractInputSuggest<ListItem> {
+  constructor(app: App, private input: HTMLInputElement, private items: () => ListItem[], private onPick: (value: string) => void) { super(app, input); }
+
+  getSuggestions(query: string): ListItem[] {
+    const q = query.toLowerCase().trim();
+    return this.items()
+      .filter((i) => !q || i.label.toLowerCase().includes(q) || i.value.toLowerCase().includes(q) || (i.alt ?? "").toLowerCase().includes(q))
+      .slice(0, 80);
+  }
+
+  renderSuggestion(i: ListItem, el: HTMLElement) { el.setText(i.label); }
+
+  selectSuggestion(i: ListItem) {
+    this.input.value = i.label;
+    this.onPick(i.value);
+    this.close();
+  }
+}

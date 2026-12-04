@@ -1,5 +1,5 @@
 import type { Moment } from "moment";
-
+import { lazyConst, tx } from "../i18n";
 /**
  * 重複設定（自訂事項／任務共用的日期規則，取代原本的文字規則寫法）：
  *  重複：不重複／每天／每週／每月／每年（自定義＝每 N 個單位）｜每月日期（可複選）｜月倒數｜週幾｜時刻｜
@@ -29,8 +29,8 @@ export interface RepeatSpec {
   end: { mode: "forever" | "date" | "cycles"; date?: string; cycles?: number };
 }
 
-export const UNIT_LABEL: Record<Exclude<RepeatKind, "once">, string> = { day: "天", week: "週", month: "月", year: "年" };
-const WD = ["", "一", "二", "三", "四", "五", "六", "日"];
+export const UNIT_LABEL: Record<Exclude<RepeatKind, "once">, string> = lazyConst(() => ({ day: tx("天§un"), week: tx("週§un"), month: tx("月§un"), year: tx("年§un") }));
+const WD = lazyConst(() => ["", "一§wd", "二§wd", "三§wd", "四§wd", "五§wd", "六§wd", "日§wd"].map((k) => (k ? tx(k) : k)))
 
 export function defaultSpec(start: string): RepeatSpec {
   return { kind: "once", every: 1, start, weekdays: [], monthDays: [], fromEnd: [], times: [], perDay: 1, period: { mode: "unlimited", n: 1 }, strategy: "must", end: { mode: "forever" } };
@@ -91,15 +91,15 @@ export function occurrences(spec: RepeatSpec, from: string, to: string, cap = 80
 
 /** 設定有沒有問題；沒問題回傳 null */
 export function validateSpec(spec: RepeatSpec): string | null {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(spec.start)) return "開始日期格式不正確（YYYY-MM-DD）";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(spec.start)) return tx("開始日期格式不正確（YYYY-MM-DD）");
   if (spec.kind !== "once") {
-    if (!(spec.every >= 1 && Number.isInteger(spec.every))) return "「每 N」必須是 1 以上的整數";
-    if (spec.end.mode === "date" && !/^\d{4}-\d{2}-\d{2}$/.test(spec.end.date ?? "")) return "截止日期格式不正確（YYYY-MM-DD）";
-    if (spec.end.mode === "date" && (spec.end.date as string) < spec.start) return "截止日期不能早於開始日期";
-    if (spec.end.mode === "cycles" && !((spec.end.cycles ?? 0) >= 1)) return "週期數必須是 1 以上的整數";
+    if (!(spec.every >= 1 && Number.isInteger(spec.every))) return tx("「每 N」必須是 1 以上的整數");
+    if (spec.end.mode === "date" && !/^\d{4}-\d{2}-\d{2}$/.test(spec.end.date ?? "")) return tx("截止日期格式不正確（YYYY-MM-DD）");
+    if (spec.end.mode === "date" && (spec.end.date as string) < spec.start) return tx("截止日期不能早於開始日期");
+    if (spec.end.mode === "cycles" && !((spec.end.cycles ?? 0) >= 1)) return tx("週期數必須是 1 以上的整數");
   }
-  if (spec.times.some((t) => !/^([01]\d|2[0-3]):[0-5]\d$/.test(t))) return "時刻格式必須是 HH:mm（例如 09:00、18:30）";
-  if (!(spec.perDay >= 1 && Number.isInteger(spec.perDay))) return "點位次數必須是 1 以上的整數";
+  if (spec.times.some((t) => !/^([01]\d|2[0-3]):[0-5]\d$/.test(t))) return tx("時刻格式必須是 HH:mm（例如 09:00、18:30）");
+  if (!(spec.perDay >= 1 && Number.isInteger(spec.perDay))) return tx("點位次數必須是 1 以上的整數");
   return null;
 }
 
@@ -107,27 +107,27 @@ export function validateSpec(spec: RepeatSpec): string | null {
 export function summarize(spec: RepeatSpec): string {
   const parts: string[] = [];
   const s = parse(spec.start);
-  if (spec.kind === "once") parts.push(`僅 ${spec.start}`);
+  if (spec.kind === "once") parts.push(tx("僅 {0}", spec.start));
   else {
-    const n = spec.every > 1 ? `每 ${spec.every} ` : "每";
+    const n = spec.every > 1 ? tx("每 {0} ", spec.every) : tx("每");
     const u = UNIT_LABEL[spec.kind];
-    if (spec.kind === "day") parts.push(spec.every > 1 ? `每 ${spec.every} 天` : "每天");
-    else if (spec.kind === "week") parts.push(`${n}週${(spec.weekdays.length ? spec.weekdays : [wdOf(s.y, s.m, s.d)]).slice().sort().map((w) => WD[w]).join("、")}`);
+    if (spec.kind === "day") parts.push(spec.every > 1 ? tx("每 {0} 天", spec.every) : tx("每天"));
+    else if (spec.kind === "week") parts.push(tx("{0}週{1}", n, (spec.weekdays.length ? spec.weekdays : [wdOf(s.y, s.m, s.d)]).slice().sort().map((w) => WD[w]).join("、")));
     else if (spec.kind === "month") {
-      const days = [...spec.monthDays].sort((a, b) => a - b).map((d) => `${d} 日`);
-      const ends = [...spec.fromEnd].sort((a, b) => a - b).map((k) => (k === 1 ? "最後一天" : `倒數第 ${k} 天`));
+      const days = [...spec.monthDays].sort((a, b) => a - b).map((d) => tx("{0} 日", d));
+      const ends = [...spec.fromEnd].sort((a, b) => a - b).map((k) => (k === 1 ? tx("最後一天") : tx("倒數第 {0} 天", k)));
       const list = [...days, ...ends];
-      parts.push(`${n}${u} ${list.length ? list.join("、") : `${s.d} 日`}`);
+      parts.push(`${n}${u} ${list.length ? list.join("、") : tx("{0} 日", s.d)}`);
     } else parts.push(`${n}${u} ${s.m}/${s.d}`);
-    parts.push(`${spec.start} 起`);
+    parts.push(tx("{0} 起", spec.start));
   }
   if (spec.times.length) parts.push(spec.times.join(" / "));
-  if (spec.perDay > 1) parts.push(`每次 ${spec.perDay} 回`);
+  if (spec.perDay > 1) parts.push(tx("每次 {0} 回", spec.perDay));
   if (spec.kind !== "once") {
-    if (spec.period.mode === "count") parts.push(`每${spec.every > 1 ? ` ${spec.every} ` : ""}${UNIT_LABEL[spec.kind]} ${spec.period.n} 次`);
-    parts.push(spec.strategy === "must" ? "必做" : "打卡");
-    if (spec.end.mode === "date" && spec.end.date) parts.push(`到 ${spec.end.date} 止`);
-    if (spec.end.mode === "cycles") parts.push(`共 ${spec.end.cycles} 個週期`);
+    if (spec.period.mode === "count") parts.push(tx("每{0}{1} {2} 次", spec.every > 1 ? ` ${spec.every} ` : "", UNIT_LABEL[spec.kind], spec.period.n));
+    parts.push(spec.strategy === "must" ? tx("必做") : tx("打卡"));
+    if (spec.end.mode === "date" && spec.end.date) parts.push(tx("到 {0} 止", spec.end.date));
+    if (spec.end.mode === "cycles") parts.push(tx("共 {0} 個週期", spec.end.cycles));
   }
   return parts.join(" · ");
 }

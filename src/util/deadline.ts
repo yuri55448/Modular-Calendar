@@ -1,4 +1,5 @@
 import { compileMatcher } from "./format";
+import { tx } from "../i18n";
 
 export interface Deadline { y: number; m: number; d: number; days: number; }
 
@@ -36,9 +37,10 @@ export interface DeadlineText { future: string; today: string; overdue: string; 
 
 /** 「剩下 {n} 天」這類顯示文字；回傳是否逾期，方便呼叫端用不同顏色 */
 export function deadlineLabel(t: DeadlineText, days: number): { text: string; overdue: boolean } {
-  if (days > 0) return { text: t.future.replace("{n}", String(days)), overdue: false };
-  if (days === 0) return { text: t.today, overdue: false };
-  return { text: t.overdue.replace("{n}", String(-days)), overdue: true };
+  // 設定裡存的是文字本身（預設是中文）；沒改過的預設值依介面語言翻譯，使用者自己改過的原樣顯示
+  if (days > 0) return { text: tx(t.future).replace("{n}", String(days)), overdue: false };
+  if (days === 0) return { text: tx(t.today), overdue: false };
+  return { text: tx(t.overdue).replace("{n}", String(-days)), overdue: true };
 }
 
 // ───────── 依 Tasks 外掛的日期邏輯顯示任務狀態 ─────────
@@ -87,18 +89,18 @@ export function taskStatuses(text: string, formats: string[], today: Ymd, t: Tas
     const g = findDeadline(text, formats, today);
     if (g) dates.due = { y: g.y, m: g.m, d: g.d };
   }
-  const fill = (tpl: string, n: number) => tpl.replace("{n}", String(Math.abs(n)));
+  const fill = (tpl: string, n: number) => tx(tpl).replace("{n}", String(Math.abs(n)));
   if (dates.start) {
     const n = diff(dates.start, today);
     if (n > 0) out.push({ kind: "start", days: n, text: fill(t.startFuture, n), overdue: false });
-    else if (n === 0) out.push({ kind: "start", days: 0, text: t.startToday, overdue: false });
+    else if (n === 0) out.push({ kind: "start", days: 0, text: tx(t.startToday), overdue: false });
   }
   if (dates.due) {
     const n = diff(dates.due, today);
-    out.push({ kind: "due", days: n, text: n > 0 ? fill(t.future, n) : n === 0 ? t.today : fill(t.overdue, n), overdue: n < 0 });
+    out.push({ kind: "due", days: n, text: n > 0 ? fill(t.future, n) : n === 0 ? tx(t.today) : fill(t.overdue, n), overdue: n < 0 });
   } else if (dates.scheduled) {
     const n = diff(dates.scheduled, today);
-    out.push({ kind: "scheduled", days: n, text: n > 0 ? fill(t.scheduledFuture, n) : n === 0 ? t.scheduledToday : fill(t.scheduledPast, n), overdue: n < 0 });
+    out.push({ kind: "scheduled", days: n, text: n > 0 ? fill(t.scheduledFuture, n) : n === 0 ? tx(t.scheduledToday) : fill(t.scheduledPast, n), overdue: n < 0 });
   }
   return out;
 }

@@ -23,6 +23,6 @@ export function weekdayLabels(s: CalendarSettings): string[] {
 export function titleWeekday(s: CalendarSettings, date: Moment): string {
   const style = effectiveWeekdayStyle(s);
   if (style === "ja") return `${STYLES.ja[date.day()]}曜日`;
-  if (style.startsWith("en")) return date.format("dddd");
+  if (style.startsWith("en")) return date.clone().locale("en").format("dddd");
   return `週${STYLES.zh[date.day()]}`;
 }

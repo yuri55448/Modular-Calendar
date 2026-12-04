@@ -4,7 +4,7 @@ import { CalendarSettings } from "../core/settings";
 import { PeriodKind } from "../core/types";
 import { quarterInfo, weekInfo } from "../util/calendar";
 import { compileMatcher } from "../util/format";
-
+import { tx } from "../i18n";
 /** 子資料夾格式 ＋「/」＋ 檔名格式（整段當作一個格式處理，「/」即資料夾分隔） */
 export function pathFormat(kind: PeriodKind, s: CalendarSettings, extra = false): string {
   const cfg = s.periodic[kind];
@@ -69,10 +69,10 @@ export function formatProblem(kind: PeriodKind, fullFormat: string): string | nu
     : yr;
   if (ok) return null;
   const need =
-    isDaily ? "年、月、日（YYYY、MM、DD）"
-    : kind === "weekly" ? "週數（{{week}} 或 WW），或年月日"
-    : kind === "monthly" ? "年與月（YYYY、MM）"
-    : kind === "quarterly" ? "季度（{{quarter}} 或 Q），或年與月"
-    : "年（YYYY）";
-  return `格式缺少${need}，插件將無法辨識這個檔案屬於哪個期間`;
+    isDaily ? tx("年、月、日（YYYY、MM、DD）")
+    : kind === "weekly" ? tx("週數（{{week}} 或 WW），或年月日")
+    : kind === "monthly" ? tx("年與月（YYYY、MM）")
+    : kind === "quarterly" ? tx("季度（{{quarter}} 或 Q），或年與月")
+    : tx("年（YYYY）");
+  return tx("格式缺少{0}，插件將無法辨識這個檔案屬於哪個期間", need);
 }

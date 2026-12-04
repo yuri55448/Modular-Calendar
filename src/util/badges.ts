@@ -1,6 +1,6 @@
 import type { Moment } from "moment";
 import { DateRule, compileRule, parseRuleLine } from "./rules";
-
+import { tx } from "../i18n";
 export interface CustomBadgeDef { label: string; rule: DateRule; order: number; }
 export interface ResolvedBadge { label: string; color: string; source: "custom" | "standard-rest" | "standard-work"; }
 
@@ -20,9 +20,9 @@ export function parseCustomBadgesDetailed(text: string): { defs: CustomBadgeDef[
   for (const raw of text.split("\n")) {
     if (!raw.trim()) continue;
     const parsed = parseRuleLine(raw);
-    if (!parsed) { errors.push({ line: raw.trim(), message: "格式應為「標籤 日期規則」" }); continue; }
+    if (!parsed) { errors.push({ line: raw.trim(), message: tx("格式應為「標籤 日期規則」") }); continue; }
     const { rule, error } = compileRule(parsed.spec);
-    if (!rule) { errors.push({ line: raw.trim(), message: error ?? "看不懂" }); continue; }
+    if (!rule) { errors.push({ line: raw.trim(), message: error ?? tx("看不懂") }); continue; }
     defs.push({ label: parsed.name, rule, order: order++ });
   }
   return { defs, errors };
